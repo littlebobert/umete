@@ -367,6 +367,9 @@ final class SettingsModel: ObservableObject {
             return keys.compactMap { parts[$0] as? String }
                 .filter { !$0.isEmpty && !(!isAddress && $0 == label) }
                 .joined(separator: isAddress ? ", " : " · ")
+        case let text as String where answer["answerType"] as? String == "date":
+            guard let date = AnswerDate.parse(text) else { return text }
+            return AnswerDate.display(date)
         case let text as String:
             return text
         case let number as NSNumber:
@@ -764,9 +767,22 @@ struct AnswerEditorSheet: View {
         }
     }
 
+    /// A date answer gets a date picker, unless its saved text can't be read as a
+    /// date: then it stays editable as text so nothing is lost.
+    private var usesDatePicker: Bool {
+        type == "date" && (value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || AnswerDate.parse(value) != nil)
+    }
+
+    private var pickedDate: Binding<Date> {
+        Binding(
+            get: { AnswerDate.parse(value) ?? AnswerDate.today },
+            set: { value = AnswerDate.string($0) }
+        )
+    }
+
     private var canSave: Bool {
         !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (usesDatePicker || !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     var body: some View {
@@ -784,13 +800,25 @@ struct AnswerEditorSheet: View {
                         ForEach(textAnswerTypes, id: \.0) { Text($0.1).tag($0.0) }
                     }
                 }
-                Section {
-                    TextEditor(text: $value)
-                        .frame(minHeight: 140)
-                } header: {
-                    Text("Value")
-                } footer: {
-                    Text(valueHint)
+                if usesDatePicker {
+                    Section {
+                        DatePicker("Date", selection: pickedDate, displayedComponents: .date)
+                            .datePickerStyle(.wheel)
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity)
+                            .environment(\.timeZone, TimeZone(identifier: "UTC")!)
+                    } header: {
+                        Text("Value")
+                    }
+                } else {
+                    Section {
+                        TextEditor(text: $value)
+                            .frame(minHeight: 140)
+                    } header: {
+                        Text("Value")
+                    } footer: {
+                        Text(valueHint)
+                    }
                 }
                 if let problem {
                     Section { Text(problem).foregroundColor(.red) }
@@ -813,7 +841,9 @@ struct AnswerEditorSheet: View {
 
     private func save() async {
         isSaving = true
-        problem = await model.save(AnswerEdit(answerID: answerID, label: label, value: value, type: type))
+        // An untouched picker still shows a date; save that one.
+        let saved = usesDatePicker ? AnswerDate.string(pickedDate.wrappedValue) : value
+        problem = await model.save(AnswerEdit(answerID: answerID, label: label, value: saved, type: type))
         isSaving = false
         if problem == nil { dismiss() }
     }
@@ -1138,6 +1168,54 @@ struct ContactEditorSheet: View {
         problem = await model.saveContact(answerID: answerID, label: label, contact: contact)
         isSaving = false
         if problem == nil { dismiss() }
+    }
+}
+
+/// Reads and writes a date answer's value. New values are saved as yyyy-MM-dd;
+/// older ones may be in the Mac's medium style, like Apr 12, 1990, or numeric
+/// with other separators, all of which the Safari extension reads too.
+enum AnswerDate {
+    static var today: Date { AnswerStore.passportDate(AnswerStore.passportDateString(Date()))! }
+
+    static func string(_ date: Date) -> String { AnswerStore.passportDateString(date) }
+
+    static func parse(_ text: String) -> Date? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        if let numbers = numericParts(text) { return date(year: numbers.year, month: numbers.month, day: numbers.day) }
+        let medium = DateFormatter()
+        medium.dateStyle = .medium
+        medium.timeStyle = .none
+        guard let local = medium.date(from: text) else { return nil }
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: local)
+        return date(year: parts.year, month: parts.month, day: parts.day)
+    }
+
+    static func display(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .long
+        formatter.timeStyle = .none
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        return formatter.string(from: date)
+    }
+
+    /// 1990-04-12, 1990/4/12, 1990. 4. 12., or 4/12/1990.
+    private static func numericParts(_ text: String) -> (year: Int, month: Int, day: Int)? {
+        let numbers = text.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        guard numbers.count == 3, text.first?.isNumber == true else { return nil }
+        if String(numbers[0]).count == 4 { return (numbers[0], numbers[1], numbers[2]) }
+        if String(numbers[2]).count == 4 { return (numbers[2], numbers[0], numbers[1]) }
+        return nil
+    }
+
+    private static func date(year: Int?, month: Int?, day: Int?) -> Date? {
+        guard let year, let month, let day, (1...12).contains(month), (1...31).contains(day) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let components = DateComponents(year: year, month: month, day: day)
+        guard let date = calendar.date(from: components),
+              calendar.component(.day, from: date) == day else { return nil }
+        return date
     }
 }
 
