@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { addressFieldPart, addressValue, answerType, bestMatch, compatible, contactFieldInfo, contactParts, contactValue, looksGenerated, mergeEntries, nameFieldPart, normalize, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex } = require("../Extension/lib/matcher.js");
+const { addressFieldPart, addressValue, answerType, bestMatch, compatible, contactFieldInfo, contactParts, contactValue, genderValue, looksGenerated, mergeEntries, nameFieldPart, normalize, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex } = require("../Extension/lib/matcher.js");
 
 const entry = (overrides = {}) => ({
   accessibleDescription: "",
@@ -1158,4 +1158,18 @@ test("kana readings fill only reading boxes, written in the box's kana", () => {
     entry({ accessibleName: "セイ", label: "セイ", group: "お名前", value: "ヤマダ" })
   ]);
   assert.deepEqual(merged.map((answer) => answer.value), ["山田", "ヤマダ"]);
+});
+
+test("reads gender answers and choices in any wording as one letter", () => {
+  const cases = {
+    f: ["Female", "F", "Woman", "女性", "여성", "Female (she/her)"],
+    m: ["Male", "m", "男性", "남자"],
+    x: ["Non-binary", "nonbinary", "X", "Unspecified", "ノンバイナリー", "논바이너리"],
+    u: ["Undisclosed", "U", "Prefer not to say", "I’d rather not say", "Decline to state", "Do not wish to disclose", "Not disclosed", "回答しない", "答えたくない", "無回答", "밝히지 않음", "응답하지 않음"]
+  };
+  for (const [letter, values] of Object.entries(cases)) {
+    for (const value of values) assert.equal(genderValue(value), letter, value);
+  }
+  assert.equal(genderValue("Self-describe"), "self describe");
+  assert.equal(genderValue("Notary"), "notary");
 });

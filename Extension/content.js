@@ -762,15 +762,7 @@
     return valueStuck(element, value);
   }
 
-  function genderValue(value) {
-    const normalized = UmeMatcher.normalize(value);
-    const parts = new Set(normalized.split(" ").filter(Boolean));
-    if (parts.has("female") || parts.has("woman") || normalized === "f") return "f";
-    if (parts.has("male") || parts.has("man") || normalized === "m") return "m";
-    if (parts.has("undisclosed") || normalized === "u") return "u";
-    if (parts.has("unspecified") || normalized === "x" || normalized === "nonbinary" || normalized === "non binary") return "x";
-    return normalized;
-  }
+  const { genderValue } = UmeMatcher;
 
   function applyGenderSelect(element, saved) {
     if (applySelect(element, saved?.value)) return true;

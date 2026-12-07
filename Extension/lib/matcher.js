@@ -106,6 +106,22 @@
       .trim();
   }
 
+  // A gender answer or choice reduced to one letter, so "Female", "女性", and
+  // "F" all compare equal: f, m, x (non-binary), or u (prefers not to say).
+  // Anything else comes back normalized, to compare as written.
+  const UNDISCLOSED_RE = /(?:^| )(?:undisclosed|(?:prefer|rather|wish) not|(?:do not|don t) wish|declined? to|not (?:to )?(?:disclosed?|say|answer))(?: |$)/;
+  const UNDISCLOSED_CJK = ["回答しない", "回答したくない", "答えたくない", "回答を控え", "無回答", "非公開", "밝히지 않", "응답하지 않", "응답 안", "답하지 않", "비공개"];
+  const NONBINARY_CJK = ["ノンバイナリー", "ノンバイナリ", "논바이너리"];
+  function genderValue(value) {
+    const normalized = normalize(value);
+    const parts = new Set(normalized.split(" ").filter(Boolean));
+    if (parts.has("female") || parts.has("woman") || normalized === "f") return "f";
+    if (parts.has("male") || parts.has("man") || normalized === "m") return "m";
+    if (normalized === "u" || UNDISCLOSED_RE.test(normalized) || UNDISCLOSED_CJK.some((word) => normalized.includes(word))) return "u";
+    if (parts.has("unspecified") || parts.has("nonbinary") || normalized === "x" || normalized.includes("non binary") || NONBINARY_CJK.some((word) => normalized.includes(word))) return "x";
+    return normalized;
+  }
+
   // A label's normalized forms: as written, and for a bilingual label that
   // pairs Chinese characters with English ("姓名 Name(必填)", "地址 Address"),
   // its English words alone. A word in kana or Hangul keeps the label whole:
@@ -1255,5 +1271,5 @@
     return { answers: mergeEntries(result, loose), structured };
   }
 
-  return { addressFieldPart, addressValue, answerType, bestMatch, composedFullName, compatible, contactCategory, contactFieldInfo, contactParts, contactValue, looksGenerated, mergeEntries, nameFieldPart, normalize, overlap, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex };
+  return { addressFieldPart, addressValue, answerType, bestMatch, composedFullName, compatible, contactCategory, contactFieldInfo, contactParts, contactValue, genderValue, looksGenerated, mergeEntries, nameFieldPart, normalize, overlap, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex };
 });

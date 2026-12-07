@@ -2147,6 +2147,23 @@
         }
       }
     },
+    "Female" : {
+      "comment" : "Gender answer",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "女性"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여성"
+          }
+        }
+      }
+    },
     "Fill web forms in Safari with answers you’ve saved" : {
       "comment" : "Spotlight result description",
       "localizations" : {
@@ -2787,6 +2804,23 @@
         }
       }
     },
+    "Male" : {
+      "comment" : "Gender answer",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "男性"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "남성"
+          }
+        }
+      }
+    },
     "Minimize" : {
       "localizations" : {
         "ja" : {
@@ -3141,6 +3175,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "저장된 키가 없습니다."
+          }
+        }
+      }
+    },
+    "Non-binary" : {
+      "comment" : "Gender answer",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ノンバイナリー"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "논바이너리"
           }
         }
       }
@@ -3648,6 +3699,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "도도부현"
+          }
+        }
+      }
+    },
+    "Prefer not to say" : {
+      "comment" : "Gender answer",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答しない"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "밝히지 않음"
           }
         }
       }

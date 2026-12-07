@@ -370,6 +370,8 @@ final class SettingsModel: ObservableObject {
         case let text as String where answer["answerType"] as? String == "date":
             guard let date = AnswerDate.parse(text) else { return text }
             return AnswerDate.display(date)
+        case let text as String where answer["answerType"] as? String == "gender":
+            return AnswerGender.choice(for: text).map(AnswerGender.title) ?? text
         case let text as String:
             return text
         case let number as NSNumber:
@@ -780,6 +782,19 @@ struct AnswerEditorSheet: View {
         )
     }
 
+    /// A gender answer picks from the values Fill knows how to match, unless its
+    /// saved text is something else: then it stays editable as text.
+    private var usesGenderPicker: Bool {
+        type == "gender" && (value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || AnswerGender.choice(for: value) != nil)
+    }
+
+    private var pickedGender: Binding<String> {
+        Binding(
+            get: { AnswerGender.choice(for: value) ?? "" },
+            set: { value = $0 }
+        )
+    }
+
     private var canSave: Bool {
         !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && (usesDatePicker || !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -807,6 +822,16 @@ struct AnswerEditorSheet: View {
                             .labelsHidden()
                             .frame(maxWidth: .infinity)
                             .environment(\.timeZone, TimeZone(identifier: "UTC")!)
+                    } header: {
+                        Text("Value")
+                    }
+                } else if usesGenderPicker {
+                    Section {
+                        Picker("Gender", selection: pickedGender) {
+                            ForEach(AnswerGender.choices, id: \.self) { Text(AnswerGender.title($0)).tag($0) }
+                        }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
                     } header: {
                         Text("Value")
                     }
@@ -1174,6 +1199,39 @@ struct ContactEditorSheet: View {
 /// Reads and writes a date answer's value. New values are saved as yyyy-MM-dd;
 /// older ones may be in the Mac's medium style, like Apr 12, 1990, or numeric
 /// with other separators, all of which the Safari extension reads too.
+/// The gender values a Gender answer can pick from. They're saved in English,
+/// the words Fill matches against a form's choices (in any language it reads),
+/// and shown in the user's language.
+enum AnswerGender {
+    static let choices = ["Female", "Male", "Non-binary", "Undisclosed"]
+
+    static func title(_ choice: String) -> String {
+        switch choice {
+        case "Female": return String(localized: "Female", comment: "Gender answer")
+        case "Male": return String(localized: "Male", comment: "Gender answer")
+        case "Non-binary": return String(localized: "Non-binary", comment: "Gender answer")
+        case "Undisclosed": return String(localized: "Prefer not to say", comment: "Gender answer")
+        default: return choice
+        }
+    }
+
+    /// Which choice saved text means, read the way Fill reads it, or nil when
+    /// it's none of them.
+    static func choice(for text: String) -> String? {
+        let words = text.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+        let joined = words.joined(separator: " ")
+        let set = Set(words)
+        if set.contains("female") || set.contains("woman") || joined == "f" { return "Female" }
+        if set.contains("male") || set.contains("man") || joined == "m" { return "Male" }
+        if joined == "nonbinary" || joined == "non binary" || joined == "x" || set.contains("unspecified") { return "Non-binary" }
+        let undisclosed = #"(^| )(undisclosed|(prefer|rather|wish) not|(do not|don t) wish|declined? to|not (to )?(disclosed?|say|answer))( |$)"#
+        if joined == "u" || joined.range(of: undisclosed, options: .regularExpression) != nil { return "Undisclosed" }
+        return nil
+    }
+}
+
 enum AnswerDate {
     static var today: Date { AnswerStore.passportDate(AnswerStore.passportDateString(Date()))! }
 
