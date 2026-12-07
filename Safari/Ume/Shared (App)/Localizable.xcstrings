@@ -182,22 +182,6 @@
         }
       }
     },
-    "Add addresses and contacts on the Mac. Saved answers sync through iCloud; AI settings stay on each device." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "住所と連絡先はMacで追加してください。保存済みの回答はiCloudで同期されます。AIの設定はデバイスごとに保持されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "주소와 연락처는 Mac에서 추가하세요. 저장된 답변은 iCloud를 통해 동기화되며, AI 설정은 각 기기에 유지됩니다."
-          }
-        }
-      }
-    },
     "Add Answer" : {
       "localizations" : {
         "ja" : {
@@ -1596,6 +1580,22 @@
         }
       }
     },
+    "Edit Address" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "住所を編集"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주소 편집"
+          }
+        }
+      }
+    },
     "Edit Answer" : {
       "localizations" : {
         "ja" : {
@@ -1608,6 +1608,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "답변 편집"
+          }
+        }
+      }
+    },
+    "Edit Doctor" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "医師を編集"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "의사 편집"
+          }
+        }
+      }
+    },
+    "Edit Emergency Contact" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "緊急連絡先を編集"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비상 연락처 편집"
           }
         }
       }
@@ -1628,6 +1660,22 @@
         }
       }
     },
+    "Edits this address" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この住所を編集します"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 주소를 편집합니다"
+          }
+        }
+      }
+    },
     "Edits this answer" : {
       "localizations" : {
         "ja" : {
@@ -1640,6 +1688,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "이 답변을 편집합니다"
+          }
+        }
+      }
+    },
+    "Edits this contact" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この連絡先を編集します"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 연락처를 편집합니다"
           }
         }
       }
@@ -1694,6 +1758,23 @@
     },
     "Emergency contact" : {
       "comment" : "Kind of saved contact",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "緊急連絡先"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비상 연락처"
+          }
+        }
+      }
+    },
+    "Emergency Contact" : {
+      "comment" : "Add Answer menu item",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -2919,6 +3000,22 @@
         }
       }
     },
+    "New Address" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい住所"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 주소"
+          }
+        }
+      }
+    },
     "New Answer" : {
       "localizations" : {
         "ja" : {
@@ -2931,6 +3028,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "새로운 답변"
+          }
+        }
+      }
+    },
+    "New Doctor" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい医師"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 의사"
+          }
+        }
+      }
+    },
+    "New Emergency Contact" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい緊急連絡先"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 비상 연락처"
           }
         }
       }
@@ -4046,6 +4175,22 @@
         }
       }
     },
+    "Saved answers sync with your Mac through iCloud; AI settings stay on each device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存済みの回答はiCloudでMacと同期されます。AIの設定はデバイスごとに保持されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장된 답변은 iCloud를 통해 Mac과 동기화되며, AI 설정은 각 기기에 유지됩니다."
+          }
+        }
+      }
+    },
     "Saved automatically in Apple Keychain." : {
       "localizations" : {
         "ja" : {
@@ -4325,6 +4470,23 @@
         }
       }
     },
+    "Suggestions" : {
+      "comment" : "Menu of suggested specialties or relationships for a saved contact",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "候補"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추천 항목"
+          }
+        }
+      }
+    },
     "Surgeon" : {
       "comment" : "Suggested doctor specialty",
       "localizations" : {
@@ -4434,6 +4596,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "동기화 중…"
+          }
+        }
+      }
+    },
+    "Text" : {
+      "comment" : "Add Answer menu item: a plain text answer",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テキスト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "텍스트"
           }
         }
       }

@@ -43,12 +43,12 @@ struct SavedAnswer: Identifiable {
     let id: String
     let label: String
     let value: String
-    /// The value as typed when it is plain text, which the app can edit; addresses,
-    /// contacts, and yes-or-no answers are shown but edited on the Mac.
+    /// The value as typed when it is plain text, which the app can edit; yes-or-no
+    /// answers are shown but edited on the Mac.
     let text: String?
     let type: String
-    /// A passport's parts, which the app edits in its own sheet.
-    let passport: [String: Any]?
+    /// The parts of an address, contact, or passport, which each have their own sheet.
+    let parts: [String: Any]?
 }
 
 /// A passport being added or edited; a nil answerID means a new one.
@@ -57,6 +57,22 @@ struct PassportEdit: Identifiable {
     let label: String
     let passport: [String: Any]
     var id: String { answerID ?? "new-passport" }
+}
+
+/// An address being added or edited; a nil answerID means a new one.
+struct AddressEdit: Identifiable {
+    let answerID: String?
+    let label: String
+    let address: [String: Any]
+    var id: String { answerID ?? "new-address" }
+}
+
+/// A doctor or emergency contact being added or edited; a nil answerID means a new one.
+struct ContactEdit: Identifiable {
+    let answerID: String?
+    let label: String
+    let contact: [String: Any]
+    var id: String { answerID ?? "new-contact" }
 }
 
 /// An answer being added or edited in the sheet; a nil answerID means a new one.
@@ -68,8 +84,8 @@ struct AnswerEdit: Identifiable {
     var id: String { answerID ?? "new" }
 }
 
-/// The types a plain text answer can have; passports have their own sheet, and
-/// addresses and contacts are added on the Mac.
+/// The types a plain text answer can have; addresses, contacts, and passports
+/// have their own sheets.
 private let textAnswerTypes = [
     ("", String(localized: "Default", comment: "Answer type: plain text with no special format")),
     ("date", String(localized: "Date", comment: "Answer type")),
@@ -148,7 +164,7 @@ final class SettingsModel: ObservableObject {
                 value: Self.valueText(of: answer, label: Self.label(of: answer, index: index)),
                 text: answer["value"] as? String,
                 type: answer["answerType"] as? String ?? "",
-                passport: answer["answerType"] as? String == "passport" ? answer["value"] as? [String: Any] : nil
+                parts: AnswerStore.aggregateTypes.contains(answer["answerType"] as? String ?? "") ? answer["value"] as? [String: Any] : nil
             )
         }
         syncEnabled = CloudSync.isEnabled
@@ -224,12 +240,41 @@ final class SettingsModel: ObservableObject {
 
     /// Adds or changes a passport. Returns a message when it could not be saved.
     func savePassport(answerID: String?, label: String, passport: [String: Any]) async -> String? {
-        do {
+        await saving {
             if let answerID {
                 try AnswerStore.updatePassport(id: answerID, userLabel: label, value: passport)
             } else {
                 try AnswerStore.addPassport(userLabel: label, value: passport)
             }
+        }
+    }
+
+    /// Adds or changes an address. Returns a message when it could not be saved.
+    func saveAddress(answerID: String?, label: String, address: [String: Any]) async -> String? {
+        await saving {
+            if let answerID {
+                try AnswerStore.updateAddress(id: answerID, userLabel: label, value: address)
+            } else {
+                try AnswerStore.addAddress(userLabel: label, value: address)
+            }
+        }
+    }
+
+    /// Adds or changes a doctor or emergency contact. Returns a message when it
+    /// could not be saved.
+    func saveContact(answerID: String?, label: String, contact: [String: Any]) async -> String? {
+        await saving {
+            if let answerID {
+                try AnswerStore.updateContact(id: answerID, userLabel: label, value: contact)
+            } else {
+                try AnswerStore.addContact(userLabel: label, value: contact)
+            }
+        }
+    }
+
+    private func saving(_ change: () throws -> Void) async -> String? {
+        do {
+            try change()
         } catch {
             return error.localizedDescription
         }
@@ -426,7 +471,7 @@ struct GeneralTab: View {
                 Section {
                     Link("Get Umete for Mac", destination: URL(string: "https://umete.jp")!)
                 } footer: {
-                    Text("Add addresses and contacts on the Mac. Saved answers sync through iCloud; AI settings stay on each device.")
+                    Text("Saved answers sync with your Mac through iCloud; AI settings stay on each device.")
                 }
             }
             .navigationTitle("General")
@@ -498,6 +543,8 @@ struct SavedDataTab: View {
     @State private var confirmsClear = false
     @State private var editing: AnswerEdit?
     @State private var editingPassport: PassportEdit?
+    @State private var editingAddress: AddressEdit?
+    @State private var editingContact: ContactEdit?
 
     var body: some View {
         NavigationView {
@@ -508,13 +555,13 @@ struct SavedDataTab: View {
                             .foregroundColor(.secondary)
                     }
                     ForEach(model.answers) { answer in
-                        if let passport = answer.passport {
+                        if let parts = answer.parts {
                             Button {
-                                editingPassport = PassportEdit(answerID: answer.id, label: answer.label, passport: passport)
+                                edit(answer, parts: parts)
                             } label: {
                                 AnswerRow(answer: answer)
                             }
-                            .accessibilityHint("Edits this passport")
+                            .accessibilityHint(editHint(answer.type))
                         } else if let text = answer.text {
                             Button {
                                 editing = AnswerEdit(answerID: answer.id, label: answer.label, value: text, type: answer.type)
@@ -543,11 +590,35 @@ struct SavedDataTab: View {
             .navigationTitle("Saved Data")
             .toolbar {
                 Menu {
-                    Button("Text Answer") {
-                        editing = AnswerEdit(answerID: nil, label: "", value: "")
+                    Section {
+                        Button { addText() } label: { Label("Text", systemImage: "text.alignleft") }
+                        Button { addText(type: "date") } label: { Label("Date", systemImage: "calendar") }
+                        Button { addText(type: "phone") } label: { Label("Phone", systemImage: "phone") }
+                        Button { addText(type: "gender") } label: { Label("Gender", systemImage: "person") }
                     }
-                    Button("Passport") {
-                        editingPassport = PassportEdit(answerID: nil, label: "", passport: [:])
+                    Section {
+                        Button {
+                            editingAddress = AddressEdit(answerID: nil, label: "", address: [:])
+                        } label: {
+                            Label("Address", systemImage: "house")
+                        }
+                        Button {
+                            editingPassport = PassportEdit(answerID: nil, label: "", passport: [:])
+                        } label: {
+                            Label("Passport", systemImage: "person.text.rectangle")
+                        }
+                    }
+                    Section {
+                        Button {
+                            editingContact = ContactEdit(answerID: nil, label: "", contact: ["category": "doctor"])
+                        } label: {
+                            Label("Doctor", systemImage: "stethoscope")
+                        }
+                        Button {
+                            editingContact = ContactEdit(answerID: nil, label: "", contact: ["category": "emergencyContact"])
+                        } label: {
+                            Label("Emergency Contact", systemImage: "staroflife")
+                        }
                     }
                 } label: {
                     Label("Add Answer", systemImage: "plus")
@@ -558,6 +629,12 @@ struct SavedDataTab: View {
             }
             .sheet(item: $editingPassport) { edit in
                 PassportEditorSheet(edit: edit).environmentObject(model)
+            }
+            .sheet(item: $editingAddress) { edit in
+                AddressEditorSheet(edit: edit).environmentObject(model)
+            }
+            .sheet(item: $editingContact) { edit in
+                ContactEditorSheet(edit: edit).environmentObject(model)
             }
             .refreshable { await model.load() }
             .confirmationDialog(
@@ -573,6 +650,26 @@ struct SavedDataTab: View {
             }
         }
         .navigationViewStyle(.stack)
+    }
+
+    private func addText(type: String = "") {
+        editing = AnswerEdit(answerID: nil, label: "", value: "", type: type)
+    }
+
+    private func edit(_ answer: SavedAnswer, parts: [String: Any]) {
+        switch answer.type {
+        case "address": editingAddress = AddressEdit(answerID: answer.id, label: answer.label, address: parts)
+        case "contact": editingContact = ContactEdit(answerID: answer.id, label: answer.label, contact: parts)
+        default: editingPassport = PassportEdit(answerID: answer.id, label: answer.label, passport: parts)
+        }
+    }
+
+    private func editHint(_ type: String) -> LocalizedStringKey {
+        switch type {
+        case "address": return "Edits this address"
+        case "contact": return "Edits this contact"
+        default: return "Edits this passport"
+        }
     }
 }
 
@@ -813,6 +910,232 @@ struct PassportEditorSheet: View {
         if let issueDate { passport["issueDate"] = AnswerStore.passportDateString(issueDate) }
         if let expirationDate { passport["expirationDate"] = AnswerStore.passportDateString(expirationDate) }
         problem = await model.savePassport(answerID: answerID, label: label, passport: passport)
+        isSaving = false
+        if problem == nil { dismiss() }
+    }
+}
+
+/// Adds or edits an address, which Fill splits across a form's street, city,
+/// state, and postal code fields.
+struct AddressEditorSheet: View {
+    @EnvironmentObject private var model: SettingsModel
+    @Environment(\.dismiss) private var dismiss
+    private let answerID: String?
+    @State private var label: String
+    @State private var countryCode: String
+    @State private var line1: String
+    @State private var line2: String
+    @State private var locality: String
+    @State private var area: String
+    @State private var postalCode: String
+    @State private var problem: String?
+    @State private var isSaving = false
+    private let regions = AnswerStore.regionChoices()
+
+    init(edit: AddressEdit) {
+        answerID = edit.answerID
+        let address = edit.address
+        _label = State(initialValue: edit.label)
+        _countryCode = State(initialValue: (address["countryCode"] as? String ?? Locale.current.regionCode ?? "US").uppercased())
+        _line1 = State(initialValue: address["addressLine1"] as? String ?? "")
+        _line2 = State(initialValue: address["addressLine2"] as? String ?? "")
+        _locality = State(initialValue: address["locality"] as? String ?? "")
+        _area = State(initialValue: address["administrativeArea"] as? String ?? "")
+        _postalCode = State(initialValue: address["postalCode"] as? String ?? "")
+    }
+
+    private var canSave: Bool {
+        !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !line1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section {
+                    TextField("Home address", text: $label)
+                } header: {
+                    Text("Label")
+                }
+                Section {
+                    Picker("Country / region", selection: $countryCode) {
+                        ForEach(regions, id: \.code) { Text($0.name).tag($0.code) }
+                    }
+                    TextField("Street address", text: $line1)
+                        .textContentType(.streetAddressLine1)
+                    TextField("Apartment, suite, building, etc.", text: $line2)
+                        .textContentType(.streetAddressLine2)
+                    TextField("City or locality", text: $locality)
+                        .textContentType(.addressCity)
+                    TextField(AddressLabels.area(countryCode: countryCode), text: $area)
+                        .textContentType(.addressState)
+                    TextField(AddressLabels.postalCode(countryCode: countryCode), text: $postalCode)
+                        .textContentType(.postalCode)
+                        .autocorrectionDisabled()
+                }
+                if let problem {
+                    Section { Text(problem).foregroundColor(.red) }
+                }
+            }
+            .navigationTitle(answerID == nil ? String(localized: "New Address") : String(localized: "Edit Address"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { Task { await save() } }
+                        .disabled(!canSave || isSaving)
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func save() async {
+        isSaving = true
+        var address: [String: Any] = [
+            "version": 1,
+            "countryCode": countryCode,
+            "countryName": regions.first { $0.code == countryCode }?.name ?? countryCode,
+            "addressLine1": line1
+        ]
+        for (key, value) in [("addressLine2", line2), ("locality", locality), ("administrativeArea", area), ("postalCode", postalCode)] {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { address[key] = trimmed }
+        }
+        problem = await model.saveAddress(answerID: answerID, label: label, address: address)
+        isSaving = false
+        if problem == nil { dismiss() }
+    }
+}
+
+/// Adds or edits a doctor or an emergency contact. Its label can be left empty
+/// and then shows the contact's name.
+struct ContactEditorSheet: View {
+    @EnvironmentObject private var model: SettingsModel
+    @Environment(\.dismiss) private var dismiss
+    private let answerID: String?
+    @State private var category: String
+    @State private var label: String
+    @State private var name: String
+    @State private var role: String
+    @State private var phone: String
+    @State private var fax: String
+    @State private var email: String
+    @State private var organization: String
+    @State private var address: String
+    @State private var problem: String?
+    @State private var isSaving = false
+
+    init(edit: ContactEdit) {
+        answerID = edit.answerID
+        let contact = edit.contact
+        _category = State(initialValue: contact["category"] as? String ?? "doctor")
+        _label = State(initialValue: edit.label == contact["name"] as? String ? "" : edit.label)
+        _name = State(initialValue: contact["name"] as? String ?? "")
+        _role = State(initialValue: contact["role"] as? String ?? "")
+        _phone = State(initialValue: contact["phone"] as? String ?? "")
+        _fax = State(initialValue: contact["fax"] as? String ?? "")
+        _email = State(initialValue: contact["email"] as? String ?? "")
+        _organization = State(initialValue: contact["organization"] as? String ?? "")
+        _address = State(initialValue: contact["address"] as? String ?? "")
+    }
+
+    private var isDoctor: Bool { category == "doctor" }
+
+    private var title: String {
+        switch (answerID == nil, isDoctor) {
+        case (true, true): return String(localized: "New Doctor")
+        case (false, true): return String(localized: "Edit Doctor")
+        case (true, false): return String(localized: "New Emergency Contact")
+        case (false, false): return String(localized: "Edit Emergency Contact")
+        }
+    }
+
+    private var canSave: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section {
+                    Picker("Kind", selection: $category) {
+                        ForEach(Array(zip(AnswerStore.contactCategories, ContactSuggestions.categoryTitles)), id: \.0) { code, title in
+                            Text(title).tag(code)
+                        }
+                    }
+                }
+                Section {
+                    TextField(isDoctor
+                        ? String(localized: "Dr. Anita Patel", comment: "Example doctor's name; use a typical name for the locale")
+                        : String(localized: "Full name"), text: $name)
+                        .textContentType(.name)
+                    HStack {
+                        TextField(isDoctor
+                            ? String(localized: "Specialty", comment: "Doctor's medical specialty")
+                            : String(localized: "Relationship", comment: "How an emergency contact is related to the user"), text: $role)
+                        Menu {
+                            ForEach(isDoctor ? ContactSuggestions.doctorRoles : ContactSuggestions.emergencyRoles, id: \.self) { suggestion in
+                                Button(suggestion) { role = suggestion }
+                            }
+                        } label: {
+                            Image(systemName: "chevron.up.chevron.down")
+                        }
+                        .accessibilityLabel(Text("Suggestions", comment: "Menu of suggested specialties or relationships for a saved contact"))
+                    }
+                    TextField("Phone number", text: $phone)
+                        .keyboardType(.phonePad)
+                        .textContentType(.telephoneNumber)
+                    TextField("Fax number", text: $fax)
+                        .keyboardType(.phonePad)
+                    TextField("Email address", text: $email)
+                        .keyboardType(.emailAddress)
+                        .textContentType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    TextField(isDoctor
+                        ? String(localized: "Practice or clinic", comment: "Where a doctor works")
+                        : String(localized: "Employer", comment: "Where an emergency contact works"), text: $organization)
+                        .textContentType(.organizationName)
+                    TextField("Street, city, state, postal code", text: $address)
+                        .textContentType(.fullStreetAddress)
+                }
+                Section {
+                    TextField(isDoctor
+                        ? String(localized: "Defaults to the doctor's name")
+                        : String(localized: "Defaults to the contact's name"), text: $label)
+                } header: {
+                    Text("Label")
+                }
+                if let problem {
+                    Section { Text(problem).foregroundColor(.red) }
+                }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { Task { await save() } }
+                        .disabled(!canSave || isSaving)
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func save() async {
+        isSaving = true
+        var contact: [String: Any] = ["version": 1, "category": category, "name": name]
+        for (key, value) in [("role", role), ("phone", phone), ("fax", fax), ("email", email), ("organization", organization), ("address", address)] {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { contact[key] = trimmed }
+        }
+        problem = await model.saveContact(answerID: answerID, label: label, contact: contact)
         isSaving = false
         if problem == nil { dismiss() }
     }

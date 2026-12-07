@@ -986,3 +986,62 @@ enum AnswerStore {
         try save([])
     }
 }
+
+/// The names a contact's kinds go by, and suggestions for its specialty or
+/// relationship, shared by the Mac and iPhone editors.
+enum ContactSuggestions {
+    static let categoryTitles = [
+        String(localized: "Doctor", comment: "Kind of saved contact"),
+        String(localized: "Emergency contact", comment: "Kind of saved contact")
+    ]
+    static let doctorRoles = [
+        String(localized: "Primary care", comment: "Suggested doctor specialty"),
+        String(localized: "Cardiologist", comment: "Suggested doctor specialty"),
+        String(localized: "Dentist", comment: "Suggested doctor specialty"),
+        String(localized: "Dermatologist", comment: "Suggested doctor specialty"),
+        String(localized: "Endocrinologist", comment: "Suggested doctor specialty"),
+        String(localized: "Gastroenterologist", comment: "Suggested doctor specialty"),
+        String(localized: "Neurologist", comment: "Suggested doctor specialty"),
+        String(localized: "Oncologist", comment: "Suggested doctor specialty"),
+        String(localized: "Ophthalmologist", comment: "Suggested doctor specialty"),
+        String(localized: "Orthopedist", comment: "Suggested doctor specialty"),
+        String(localized: "Psychiatrist", comment: "Suggested doctor specialty"),
+        String(localized: "Pulmonologist", comment: "Suggested doctor specialty"),
+        String(localized: "Rheumatologist", comment: "Suggested doctor specialty"),
+        String(localized: "Surgeon", comment: "Suggested doctor specialty"),
+        String(localized: "Urologist", comment: "Suggested doctor specialty")
+    ]
+    static let emergencyRoles = [
+        String(localized: "Spouse", comment: "Suggested relationship of an emergency contact to the user"),
+        String(localized: "Partner", comment: "Suggested relationship of an emergency contact to the user"),
+        String(localized: "Parent", comment: "Suggested relationship of an emergency contact to the user"),
+        String(localized: "Mother", comment: "Suggested relationship of an emergency contact to the user"),
+        String(localized: "Father", comment: "Suggested relationship of an emergency contact to the user"),
+        String(localized: "Child", comment: "Suggested relationship of an emergency contact to the user"),
+        String(localized: "Son", comment: "Suggested relationship of an emergency contact to the user"),
+        String(localized: "Daughter", comment: "Suggested relationship of an emergency contact to the user"),
+        String(localized: "Sibling", comment: "Suggested relationship of an emergency contact to the user"),
+        String(localized: "Brother", comment: "Suggested relationship of an emergency contact to the user"),
+        String(localized: "Sister", comment: "Suggested relationship of an emergency contact to the user"),
+        String(localized: "Friend", comment: "Suggested relationship of an emergency contact to the user"),
+        String(localized: "Neighbor", comment: "Suggested relationship of an emergency contact to the user"),
+        String(localized: "Caregiver", comment: "Suggested relationship of an emergency contact to the user"),
+        String(localized: "Guardian", comment: "Suggested relationship of an emergency contact to the user")
+    ]
+}
+
+/// What a country calls an address's state field and postal code.
+enum AddressLabels {
+    static func area(countryCode: String) -> String {
+        switch countryCode {
+        case "US": return String(localized: "State", comment: "US address field")
+        case "CA": return String(localized: "Province", comment: "Canadian address field")
+        case "JP": return String(localized: "Prefecture", comment: "Japanese address field")
+        default: return String(localized: "State / province / region")
+        }
+    }
+
+    static func postalCode(countryCode: String) -> String {
+        countryCode == "US" ? String(localized: "ZIP code", comment: "US postal code field") : String(localized: "Postal code")
+    }
+}

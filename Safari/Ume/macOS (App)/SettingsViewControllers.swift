@@ -329,20 +329,8 @@ final class AddressEditorViewController: NSViewController {
     }
 
     private func updateRegionalLabels() {
-        switch selectedCountryCode {
-        case "US":
-            areaLabel.stringValue = String(localized: "State", comment: "US address field")
-            postalLabel.stringValue = String(localized: "ZIP code", comment: "US postal code field")
-        case "CA":
-            areaLabel.stringValue = String(localized: "Province", comment: "Canadian address field")
-            postalLabel.stringValue = String(localized: "Postal code")
-        case "JP":
-            areaLabel.stringValue = String(localized: "Prefecture", comment: "Japanese address field")
-            postalLabel.stringValue = String(localized: "Postal code")
-        default:
-            areaLabel.stringValue = String(localized: "State / province / region")
-            postalLabel.stringValue = String(localized: "Postal code")
-        }
+        areaLabel.stringValue = AddressLabels.area(countryCode: selectedCountryCode)
+        postalLabel.stringValue = AddressLabels.postalCode(countryCode: selectedCountryCode)
     }
 
     @objc private func cancelPressed() {
@@ -520,45 +508,6 @@ final class ContactEditorViewController: NSViewController {
     var onSave: ((String, [String: Any]) -> Void)?
 
     private static let categories = AnswerStore.contactCategories
-    private static let categoryTitles = [
-        String(localized: "Doctor", comment: "Kind of saved contact"),
-        String(localized: "Emergency contact", comment: "Kind of saved contact")
-    ]
-    private static let doctorRoles = [
-        String(localized: "Primary care", comment: "Suggested doctor specialty"),
-        String(localized: "Cardiologist", comment: "Suggested doctor specialty"),
-        String(localized: "Dentist", comment: "Suggested doctor specialty"),
-        String(localized: "Dermatologist", comment: "Suggested doctor specialty"),
-        String(localized: "Endocrinologist", comment: "Suggested doctor specialty"),
-        String(localized: "Gastroenterologist", comment: "Suggested doctor specialty"),
-        String(localized: "Neurologist", comment: "Suggested doctor specialty"),
-        String(localized: "Oncologist", comment: "Suggested doctor specialty"),
-        String(localized: "Ophthalmologist", comment: "Suggested doctor specialty"),
-        String(localized: "Orthopedist", comment: "Suggested doctor specialty"),
-        String(localized: "Psychiatrist", comment: "Suggested doctor specialty"),
-        String(localized: "Pulmonologist", comment: "Suggested doctor specialty"),
-        String(localized: "Rheumatologist", comment: "Suggested doctor specialty"),
-        String(localized: "Surgeon", comment: "Suggested doctor specialty"),
-        String(localized: "Urologist", comment: "Suggested doctor specialty")
-    ]
-    private static let emergencyRoles = [
-        String(localized: "Spouse", comment: "Suggested relationship of an emergency contact to the user"),
-        String(localized: "Partner", comment: "Suggested relationship of an emergency contact to the user"),
-        String(localized: "Parent", comment: "Suggested relationship of an emergency contact to the user"),
-        String(localized: "Mother", comment: "Suggested relationship of an emergency contact to the user"),
-        String(localized: "Father", comment: "Suggested relationship of an emergency contact to the user"),
-        String(localized: "Child", comment: "Suggested relationship of an emergency contact to the user"),
-        String(localized: "Son", comment: "Suggested relationship of an emergency contact to the user"),
-        String(localized: "Daughter", comment: "Suggested relationship of an emergency contact to the user"),
-        String(localized: "Sibling", comment: "Suggested relationship of an emergency contact to the user"),
-        String(localized: "Brother", comment: "Suggested relationship of an emergency contact to the user"),
-        String(localized: "Sister", comment: "Suggested relationship of an emergency contact to the user"),
-        String(localized: "Friend", comment: "Suggested relationship of an emergency contact to the user"),
-        String(localized: "Neighbor", comment: "Suggested relationship of an emergency contact to the user"),
-        String(localized: "Caregiver", comment: "Suggested relationship of an emergency contact to the user"),
-        String(localized: "Guardian", comment: "Suggested relationship of an emergency contact to the user")
-    ]
-
     private let initialLabel: String
     private let initialContact: [String: Any]
     private let labelField = NSTextField()
@@ -585,7 +534,7 @@ final class ContactEditorViewController: NSViewController {
     override func loadView() {
         view = NSView(frame: NSRect(x: 0, y: 0, width: 520, height: 400))
         labelField.stringValue = initialLabel
-        categoryPopup.addItems(withTitles: Self.categoryTitles)
+        categoryPopup.addItems(withTitles: ContactSuggestions.categoryTitles)
         let initialCategory = initialContact["category"] as? String ?? "doctor"
         categoryPopup.selectItem(at: Self.categories.firstIndex(of: initialCategory) ?? 0)
         categoryPopup.target = self
@@ -666,7 +615,7 @@ final class ContactEditorViewController: NSViewController {
         let isDoctor = selectedCategory == "doctor"
         roleLabel.stringValue = isDoctor ? String(localized: "Specialty", comment: "Doctor's medical specialty") : String(localized: "Relationship", comment: "How an emergency contact is related to the user")
         roleField.removeAllItems()
-        roleField.addItems(withObjectValues: isDoctor ? Self.doctorRoles : Self.emergencyRoles)
+        roleField.addItems(withObjectValues: isDoctor ? ContactSuggestions.doctorRoles : ContactSuggestions.emergencyRoles)
         roleField.placeholderString = isDoctor ? String(localized: "e.g. Cardiologist or Primary care") : String(localized: "e.g. Daughter")
         organizationLabel.stringValue = isDoctor ? String(localized: "Practice or clinic", comment: "Where a doctor works") : String(localized: "Employer", comment: "Where an emergency contact works")
         nameField.placeholderString = isDoctor ? String(localized: "Dr. Anita Patel", comment: "Example doctor's name; use a typical name for the locale") : String(localized: "Full name")
