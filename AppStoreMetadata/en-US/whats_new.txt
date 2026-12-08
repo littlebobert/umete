@@ -1,1 +1,3 @@
-A darker app icon that's easier to spot.
+On iPhone, you can now add and edit addresses, doctors, and emergency contacts in Saved Data, not just on the Mac.
+On iPhone, you pick a date from a date wheel, a gender from a list, and a phone number's country code from a list of countries.
+If you save your gender as Prefer not to say, Umete picks that choice on forms, however they word it, in English, Japanese, and Korean.
