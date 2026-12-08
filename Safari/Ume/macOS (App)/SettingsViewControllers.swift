@@ -2033,23 +2033,7 @@ final class SavedDataViewController: NSViewController, NSTableViewDataSource, NS
     }
 
     private static func callingCodeDigits(forRegion region: String) -> String {
-        let code = region.uppercased()
-        if ["US", "CA", "AG", "AI", "AS", "BB", "BM", "BS", "DM", "DO", "GD", "GU", "JM", "KN", "KY", "LC", "MP", "MS", "PR", "SX", "TC", "TT", "VC", "VG", "VI"].contains(code) {
-            return "1"
-        }
-        let codes: [String: String] = [
-            "JP": "81", "KR": "82", "CN": "86", "TW": "886", "HK": "852", "MO": "853",
-            "GB": "44", "IE": "353", "FR": "33", "DE": "49", "IT": "39", "ES": "34", "PT": "351",
-            "NL": "31", "BE": "32", "LU": "352", "CH": "41", "AT": "43", "SE": "46", "NO": "47",
-            "DK": "45", "FI": "358", "IS": "354", "PL": "48", "CZ": "420", "SK": "421", "HU": "36",
-            "RO": "40", "BG": "359", "GR": "30", "TR": "90", "RU": "7", "UA": "380",
-            "AU": "61", "NZ": "64", "IN": "91", "ID": "62", "MY": "60", "SG": "65", "TH": "66",
-            "VN": "84", "PH": "63", "PK": "92", "BD": "880", "LK": "94", "NP": "977",
-            "AE": "971", "SA": "966", "IL": "972", "QA": "974", "KW": "965", "BH": "973", "OM": "968",
-            "EG": "20", "ZA": "27", "NG": "234", "KE": "254", "MA": "212",
-            "BR": "55", "MX": "52", "AR": "54", "CL": "56", "CO": "57", "PE": "51"
-        ]
-        return codes[code] ?? ""
+        CallingCodes.digits(forRegion: region)
     }
 
     private func detectedType(_ answer: [String: Any]) -> String {

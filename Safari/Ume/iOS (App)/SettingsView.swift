@@ -49,6 +49,8 @@ struct SavedAnswer: Identifiable {
     let type: String
     /// The parts of an address, contact, or passport, which each have their own sheet.
     let parts: [String: Any]?
+    /// A phone number's calling code, as digits, kept apart from the number.
+    let countryCode: String?
 }
 
 /// A passport being added or edited; a nil answerID means a new one.
@@ -81,6 +83,8 @@ struct AnswerEdit: Identifiable {
     let label: String
     let value: String
     var type = ""
+    /// A phone's calling code, as digits; nil leaves the saved one as it is.
+    var countryCode: String? = nil
     var id: String { answerID ?? "new" }
 }
 
@@ -164,7 +168,8 @@ final class SettingsModel: ObservableObject {
                 value: Self.valueText(of: answer, label: Self.label(of: answer, index: index)),
                 text: answer["value"] as? String,
                 type: answer["answerType"] as? String ?? "",
-                parts: AnswerStore.aggregateTypes.contains(answer["answerType"] as? String ?? "") ? answer["value"] as? [String: Any] : nil
+                parts: AnswerStore.aggregateTypes.contains(answer["answerType"] as? String ?? "") ? answer["value"] as? [String: Any] : nil,
+                countryCode: answer["countryCode"] as? String
             )
         }
         syncEnabled = CloudSync.isEnabled
@@ -224,12 +229,15 @@ final class SettingsModel: ObservableObject {
     func save(_ edit: AnswerEdit) async -> String? {
         let label = edit.label.trimmingCharacters(in: .whitespacesAndNewlines)
         let value = edit.value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !label.isEmpty, !value.isEmpty else { return String(localized: "Enter both a label and a value.") }
+        // A phone's calling code alone is an answer: some forms ask for just that.
+        guard !label.isEmpty, !value.isEmpty || !(edit.countryCode ?? "").isEmpty else {
+            return String(localized: "Enter both a label and a value.")
+        }
         do {
             if let id = edit.answerID {
-                try AnswerStore.update(id: id, userLabel: label, value: value, answerType: edit.type)
+                try AnswerStore.update(id: id, userLabel: label, value: value, answerType: edit.type, countryCode: edit.countryCode)
             } else {
-                try AnswerStore.add(userLabel: label, value: value, answerType: edit.type)
+                try AnswerStore.add(userLabel: label, value: value, answerType: edit.type, countryCode: edit.countryCode)
             }
         } catch {
             return error.localizedDescription
@@ -370,6 +378,10 @@ final class SettingsModel: ObservableObject {
         case let text as String where answer["answerType"] as? String == "date":
             guard let date = AnswerDate.parse(text) else { return text }
             return AnswerDate.display(date)
+        case let text as String where answer["answerType"] as? String == "phone":
+            let digits = (answer["countryCode"] as? String ?? "").filter(\.isNumber)
+            guard !digits.isEmpty, CallingCodes.split(text) == nil else { return text }
+            return text.isEmpty ? "+\(digits)" : "+\(digits) \(text)"
         case let text as String where answer["answerType"] as? String == "gender":
             return AnswerGender.choice(for: text).map(AnswerGender.title) ?? text
         case let text as String:
@@ -569,7 +581,7 @@ struct SavedDataTab: View {
                             .accessibilityHint(editHint(answer.type))
                         } else if let text = answer.text {
                             Button {
-                                editing = AnswerEdit(answerID: answer.id, label: answer.label, value: text, type: answer.type)
+                                editing = AnswerEdit(answerID: answer.id, label: answer.label, value: text, type: answer.type, countryCode: answer.countryCode)
                             } label: {
                                 AnswerRow(answer: answer)
                             }
@@ -752,12 +764,64 @@ struct AnswerEditorSheet: View {
     @State private var type: String
     @State private var problem: String?
     @State private var isSaving = false
+    /// A phone answer's country (a region code, or "+digits" for a calling code
+    /// no region is listed for) and its number without the code.
+    @State private var phoneRegion: String
+    @State private var phoneNumber: String
+    @State private var phoneReadable: Bool
+    private let savedCountryCode: String?
+    private let regions = AnswerStore.regionChoices()
 
     init(edit: AnswerEdit) {
         answerID = edit.answerID
         _label = State(initialValue: edit.label)
         _value = State(initialValue: edit.value)
         _type = State(initialValue: edit.type)
+        savedCountryCode = edit.countryCode
+        let phone = Self.phoneParts(value: edit.value, countryCode: edit.countryCode)
+        _phoneRegion = State(initialValue: phone?.region ?? "")
+        _phoneNumber = State(initialValue: phone?.number ?? "")
+        _phoneReadable = State(initialValue: phone != nil)
+    }
+
+    /// A phone answer's country and number, read from its saved calling code or
+    /// a leading "+81"; nil when the text can't be split that way, such as a
+    /// list on several lines or a code no region uses.
+    private static func phoneParts(value: String, countryCode: String?) -> (region: String, number: String)? {
+        let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.contains(where: \.isNewline) else { return nil }
+        let stored = (countryCode ?? "").filter(\.isNumber)
+        if !stored.isEmpty {
+            var number = text
+            if let split = CallingCodes.split(text), split.digits == stored { number = split.number }
+            return (CallingCodes.region(forDigits: stored) ?? "+" + stored, number)
+        }
+        if let split = CallingCodes.split(text), let region = CallingCodes.region(forDigits: split.digits) {
+            return (region, split.number)
+        }
+        guard !text.hasPrefix("+") else { return nil }
+        let current = (Locale.current.regionCode ?? "").uppercased()
+        return (CallingCodes.digits(forRegion: current).isEmpty ? "US" : current, text)
+    }
+
+    /// The countries to pick a calling code from, by name.
+    private var phoneChoices: [(tag: String, title: String)] {
+        var choices = regions.compactMap { region -> (tag: String, title: String)? in
+            let digits = CallingCodes.digits(forRegion: region.code)
+            return digits.isEmpty ? nil : (region.code, "\(region.name) +\(digits)")
+        }
+        if phoneRegion.hasPrefix("+") { choices.insert((phoneRegion, phoneRegion), at: 0) }
+        return choices
+    }
+
+    private var phoneDigits: String {
+        phoneRegion.hasPrefix("+") ? String(phoneRegion.dropFirst()) : CallingCodes.digits(forRegion: phoneRegion)
+    }
+
+    /// A phone answer picks its country, unless its saved text can't be split
+    /// into a code and a number: then it stays editable as text.
+    private var usesPhonePicker: Bool {
+        type == "phone" && phoneReadable
     }
 
     private var valueHint: String {
@@ -797,7 +861,7 @@ struct AnswerEditorSheet: View {
 
     private var canSave: Bool {
         !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && (usesDatePicker || !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            && (usesDatePicker || usesPhonePicker || !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     var body: some View {
@@ -825,6 +889,17 @@ struct AnswerEditorSheet: View {
                     } header: {
                         Text("Value")
                     }
+                } else if usesPhonePicker {
+                    Section {
+                        Picker("Country code", selection: $phoneRegion) {
+                            ForEach(phoneChoices, id: \.tag) { Text($0.title).tag($0.tag) }
+                        }
+                        TextField("Local number", text: $phoneNumber)
+                            .keyboardType(.phonePad)
+                            .textContentType(.telephoneNumber)
+                    } header: {
+                        Text("Value")
+                    }
                 } else if usesGenderPicker {
                     Section {
                         Picker("Gender", selection: pickedGender) {
@@ -849,6 +924,21 @@ struct AnswerEditorSheet: View {
                     Section { Text(problem).foregroundColor(.red) }
                 }
             }
+            .onChange(of: type) { [type] newType in
+                // Carry the number across: into the picker when the answer
+                // becomes a phone, and back into text with its code when not.
+                if newType == "phone" {
+                    let phone = Self.phoneParts(value: value, countryCode: nil)
+                    phoneReadable = phone != nil
+                    if let phone {
+                        phoneRegion = phone.region
+                        phoneNumber = phone.number
+                    }
+                } else if type == "phone" && phoneReadable {
+                    let number = phoneNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+                    value = number.isEmpty ? "+\(phoneDigits)" : "+\(phoneDigits) \(number)"
+                }
+            }
             .navigationTitle(answerID == nil ? String(localized: "New Answer") : String(localized: "Edit Answer"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -867,8 +957,14 @@ struct AnswerEditorSheet: View {
     private func save() async {
         isSaving = true
         // An untouched picker still shows a date; save that one.
-        let saved = usesDatePicker ? AnswerDate.string(pickedDate.wrappedValue) : value
-        problem = await model.save(AnswerEdit(answerID: answerID, label: label, value: saved, type: type))
+        if usesPhonePicker {
+            problem = await model.save(AnswerEdit(answerID: answerID, label: label, value: phoneNumber, type: type, countryCode: phoneDigits))
+        } else {
+            let saved = usesDatePicker ? AnswerDate.string(pickedDate.wrappedValue) : value
+            // A phone typed as text with its code in it drops a separate saved code.
+            let countryCode = type == "phone" && savedCountryCode != nil && CallingCodes.split(saved) != nil ? "" : nil
+            problem = await model.save(AnswerEdit(answerID: answerID, label: label, value: saved, type: type, countryCode: countryCode))
+        }
         isSaving = false
         if problem == nil { dismiss() }
     }

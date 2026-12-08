@@ -777,10 +777,13 @@ enum AnswerStore {
         }
     }
 
-    static func add(userLabel: String, value: String, answerType: String? = nil) throws {
+    /// Adds a text answer. A phone number keeps its calling code (digits, like
+    /// 81) apart from the number, and may be the code alone.
+    static func add(userLabel: String, value: String, answerType: String? = nil, countryCode: String? = nil) throws {
         let label = userLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !label.isEmpty, !value.isEmpty else {
+        let countryCode = (countryCode ?? "").filter(\.isNumber)
+        guard !label.isEmpty, !value.isEmpty || !countryCode.isEmpty else {
             throw StoreError.message(String(localized: "Enter both a label and a value."))
         }
         var answer: [String: Any] = [
@@ -794,6 +797,9 @@ enum AnswerStore {
         ]
         if let type = answerType?.trimmingCharacters(in: .whitespacesAndNewlines), !type.isEmpty {
             answer["answerType"] = type
+        }
+        if !countryCode.isEmpty {
+            answer["countryCode"] = countryCode
         }
         var answers = try load()
         answers.append(answer)
@@ -960,7 +966,9 @@ enum AnswerStore {
     }
 
     /// An answerType of nil keeps the answer's type, and an empty one clears it.
-    static func update(id: String, userLabel: String, value: Any, answerType: String? = nil) throws {
+    /// Changes an answer. A countryCode of nil leaves a phone's calling code as
+    /// it is, and an empty one removes it.
+    static func update(id: String, userLabel: String, value: Any, answerType: String? = nil, countryCode: String? = nil) throws {
         var answers = try load()
         guard let index = answers.firstIndex(where: { $0["answerID"] as? String == id }) else {
             throw StoreError.message(String(localized: "That saved answer no longer exists."))
@@ -973,6 +981,10 @@ enum AnswerStore {
         answers[index]["value"] = value
         if let answerType {
             answers[index]["answerType"] = answerType.isEmpty ? nil : answerType
+        }
+        if let countryCode {
+            let digits = countryCode.filter(\.isNumber)
+            answers[index]["countryCode"] = digits.isEmpty ? nil : digits
         }
         try save(answers)
     }
@@ -1043,5 +1055,80 @@ enum AddressLabels {
 
     static func postalCode(countryCode: String) -> String {
         countryCode == "US" ? String(localized: "ZIP code", comment: "US postal code field") : String(localized: "Postal code")
+    }
+}
+
+/// Phone calling codes and the regions that use them, for the country code
+/// of a saved phone number. Where regions share a code, the first is the one
+/// a code alone is taken to mean.
+enum CallingCodes {
+    private static let regionsByCode: [String: [String]] = [
+        "1": ["US", "CA", "AG", "AI", "AS", "BB", "BM", "BS", "DM", "DO", "GD", "GU", "JM", "KN", "KY", "LC", "MP", "MS", "PR", "SX", "TC", "TT", "VC", "VG", "VI"],
+        "7": ["RU", "KZ"], "20": ["EG"], "27": ["ZA"], "30": ["GR"], "31": ["NL"], "32": ["BE"], "33": ["FR"], "34": ["ES", "IC", "EA"],
+        "36": ["HU"], "39": ["IT", "VA"], "40": ["RO"], "41": ["CH"], "43": ["AT"], "44": ["GB", "GG", "IM", "JE", "CQ"], "45": ["DK"],
+        "46": ["SE"], "47": ["NO", "SJ"], "48": ["PL"], "49": ["DE"], "51": ["PE"], "52": ["MX"], "53": ["CU"], "54": ["AR"],
+        "55": ["BR"], "56": ["CL"], "57": ["CO"], "58": ["VE"], "60": ["MY"], "61": ["AU", "CX", "CC"], "62": ["ID"], "63": ["PH"],
+        "64": ["NZ", "PN"], "65": ["SG"], "66": ["TH"], "81": ["JP"], "82": ["KR"], "84": ["VN"], "86": ["CN"], "90": ["TR"], "91": ["IN"],
+        "92": ["PK"], "93": ["AF"], "94": ["LK"], "95": ["MM"], "98": ["IR"],
+        "211": ["SS"], "212": ["MA", "EH"], "213": ["DZ"], "216": ["TN"], "218": ["LY"], "220": ["GM"], "221": ["SN"], "222": ["MR"],
+        "223": ["ML"], "224": ["GN"], "225": ["CI"], "226": ["BF"], "227": ["NE"], "228": ["TG"], "229": ["BJ"], "230": ["MU"],
+        "231": ["LR"], "232": ["SL"], "233": ["GH"], "234": ["NG"], "235": ["TD"], "236": ["CF"], "237": ["CM"], "238": ["CV"],
+        "239": ["ST"], "240": ["GQ"], "241": ["GA"], "242": ["CG"], "243": ["CD"], "244": ["AO"], "245": ["GW"], "246": ["IO", "DG"],
+        "248": ["SC"], "249": ["SD"], "250": ["RW"], "251": ["ET"], "252": ["SO"], "253": ["DJ"], "254": ["KE"], "255": ["TZ"],
+        "256": ["UG"], "257": ["BI"], "258": ["MZ"], "260": ["ZM"], "261": ["MG"], "262": ["RE", "YT"], "263": ["ZW"], "264": ["NA"],
+        "265": ["MW"], "266": ["LS"], "267": ["BW"], "268": ["SZ"], "269": ["KM"], "247": ["AC"], "290": ["SH", "TA"], "291": ["ER"], "297": ["AW"],
+        "298": ["FO"], "299": ["GL"],
+        "350": ["GI"], "351": ["PT"], "352": ["LU"], "353": ["IE"], "354": ["IS"], "355": ["AL"], "356": ["MT"], "357": ["CY"],
+        "358": ["FI", "AX"], "359": ["BG"], "370": ["LT"], "371": ["LV"], "372": ["EE"], "373": ["MD"], "374": ["AM"], "375": ["BY"],
+        "376": ["AD"], "377": ["MC"], "378": ["SM"], "380": ["UA"], "381": ["RS"], "382": ["ME"], "383": ["XK"], "385": ["HR"],
+        "386": ["SI"], "387": ["BA"], "389": ["MK"], "420": ["CZ"], "421": ["SK"], "423": ["LI"],
+        "500": ["FK"], "501": ["BZ"], "502": ["GT"], "503": ["SV"], "504": ["HN"], "505": ["NI"], "506": ["CR"], "507": ["PA"],
+        "508": ["PM"], "509": ["HT"], "590": ["GP", "BL", "MF"], "591": ["BO"], "592": ["GY"], "593": ["EC"], "594": ["GF"],
+        "595": ["PY"], "596": ["MQ"], "597": ["SR"], "598": ["UY"], "599": ["CW", "BQ"],
+        "670": ["TL"], "672": ["NF"], "673": ["BN"], "674": ["NR"], "675": ["PG"], "676": ["TO"], "677": ["SB"], "678": ["VU"],
+        "679": ["FJ"], "680": ["PW"], "681": ["WF"], "682": ["CK"], "683": ["NU"], "685": ["WS"], "686": ["KI"], "687": ["NC"],
+        "688": ["TV"], "689": ["PF"], "690": ["TK"], "691": ["FM"], "692": ["MH"],
+        "850": ["KP"], "852": ["HK"], "853": ["MO"], "855": ["KH"], "856": ["LA"], "880": ["BD"], "886": ["TW"],
+        "960": ["MV"], "961": ["LB"], "962": ["JO"], "963": ["SY"], "964": ["IQ"], "965": ["KW"], "966": ["SA"], "967": ["YE"],
+        "968": ["OM"], "970": ["PS"], "971": ["AE"], "972": ["IL"], "973": ["BH"], "974": ["QA"], "975": ["BT"], "976": ["MN"],
+        "977": ["NP"], "992": ["TJ"], "993": ["TM"], "994": ["AZ"], "995": ["GE"], "996": ["KG"], "998": ["UZ"]
+    ]
+
+    private static let codeByRegion: [String: String] = {
+        var result: [String: String] = [:]
+        for (code, regions) in regionsByCode {
+            for region in regions { result[region] = code }
+        }
+        return result
+    }()
+
+    /// A region's calling code as digits, like 81 for JP; empty when unknown.
+    static func digits(forRegion region: String) -> String {
+        codeByRegion[region.uppercased()] ?? ""
+    }
+
+    /// The region a calling code stands for: this device's region when it
+    /// shares the code, otherwise the code's first region.
+    static func region(forDigits digits: String) -> String? {
+        guard let regions = regionsByCode[digits] else { return nil }
+        let current = (Locale.current.regionCode ?? "").uppercased()
+        return regions.contains(current) ? current : regions.first
+    }
+
+    /// Splits "+81 90-1234-5678" into its calling code and the number after
+    /// it, or nil when the text doesn't start with a known code. No code is
+    /// the start of another, so the first that matches is the one.
+    static func split(_ text: String) -> (digits: String, number: String)? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("+") else { return nil }
+        let leading = trimmed.dropFirst().prefix(while: \.isNumber)
+        for length in 1...min(3, max(leading.count, 1)) where length <= leading.count {
+            let code = String(leading.prefix(length))
+            guard regionsByCode[code] != nil else { continue }
+            // Only the separator after the code goes: "(202) 555-0123" keeps its bracket.
+            let rest = trimmed.dropFirst(1 + length).drop { " -.\u{00A0}".contains($0) }
+            return (code, String(rest))
+        }
+        return nil
     }
 }
