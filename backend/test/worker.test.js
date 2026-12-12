@@ -113,10 +113,10 @@ test('stores only hashed counters, never request content or raw identifiers', as
   const { env, database } = createEnvironment();
   await handleRequest(post(decisionBody()), env, { fetch: upstreamReturning([]), now: NOW });
   const rows = database.prepare('SELECT day, subject, count FROM usage ORDER BY subject').all();
-  assert.equal(rows.length, 3);
+  assert.equal(rows.length, 4);
   for (const row of rows) {
     assert.ok(!row.subject.includes(DEVICE) && !row.subject.includes('203.0.113.10'));
-    assert.match(row.subject, /^(device:[0-9a-f]{32}|ip:[0-9a-f]{32}|global)$/);
+    assert.match(row.subject, /^(device:[0-9a-f]{32}|ip:[0-9a-f]{32}|unverified|global)$/);
   }
 });
 

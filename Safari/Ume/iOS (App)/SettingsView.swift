@@ -206,6 +206,7 @@ final class SettingsModel: ObservableObject {
             // The free service ignores the model; any saved key is kept for switching back.
             try SettingsStore.save(AISettings(provider: provider.rawValue, model: provider.needsKey ? model : "", apiKey: key))
             if completingOnboarding { OnboardingStore.isComplete = true }
+            ServiceAttestation.refreshInBackground()
             apiKeyDraft = ""
             await load()
             if !completingOnboarding && !quietly {
@@ -314,6 +315,8 @@ final class SettingsModel: ObservableObject {
     func setSyncEnabled(_ enabled: Bool) async {
         CloudSync.isEnabled = enabled
         syncEnabled = enabled
+        // Shares the free service's token with the Mac now that it may.
+        if enabled { ServiceAttestation.refreshInBackground() }
         if enabled { await syncNow() } else { await load() }
     }
 

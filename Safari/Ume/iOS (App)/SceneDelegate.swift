@@ -20,6 +20,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         CloudSync.shared.syncInBackground(reason: .activate)
+        ServiceAttestation.refreshInBackground()
     }
 
 }

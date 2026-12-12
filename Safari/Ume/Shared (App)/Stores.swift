@@ -6,6 +6,8 @@ let extensionBundleIdentifier = "\(Bundle.main.bundleIdentifier ?? "com.justin.h
 private let keychainService = "com.justin.ume.ai-settings"
 private let answerKeyService = "com.justin.ume.answer-encryption"
 private let syncKeyService = "com.justin.ume.answer-encryption.sync"
+private let serviceTokenService = "com.justin.ume.service-token"
+private let sharedServiceTokenService = "com.justin.ume.service-token.sync"
 let appGroupIdentifier = Bundle.main.object(forInfoDictionaryKey: "UmeAppGroupIdentifier") as? String
     ?? "group.com.justin.ume.shared"
 
@@ -23,8 +25,8 @@ enum SafariWebExtensionHandlerProviders {
     }
 }
 
-/// A random per-install identifier used only to apply the free service's daily
-/// quota. It is not tied to the Apple ID, iCloud, or saved answers, and the
+/// A random per-install identifier used to apply the free service's daily quota
+/// when there is no token from `ServiceTokenStore`. It is not tied to the Apple ID, iCloud, or saved answers, and the
 /// server stores only a salted hash of it.
 enum UsageIdentity {
     private static let key = "usage-device-id"
@@ -169,6 +171,90 @@ enum SettingsStore {
 
     static func delete() {
         SecItemDelete(keychainQuery(service: keychainService) as CFDictionary)
+    }
+}
+
+/// What the free service issued this iPhone or iPad after App Attest: its own token,
+/// and one for the person's Mac. Both count against one daily quota.
+struct ServiceCredential: Codable {
+    var token: String
+    var companionToken: String
+    var issued: Date
+    var expires: Date
+}
+
+/// Tokens that show the free service a request comes from a verified device. They say
+/// nothing about the person, and the server keeps only hashes of them.
+enum ServiceTokenStore {
+    private struct Shared: Codable {
+        var token: String
+        var expires: Date
+    }
+
+    /// The token to send: this device's own, or on a Mac the one an iPhone shared.
+    static var current: String? {
+        let now = Date()
+        if let own, own.expires > now { return own.token }
+        if let shared, shared.expires > now { return shared.token }
+        return nil
+    }
+
+    // MARK: This device's credential, which stays on it
+
+    static var own: ServiceCredential? {
+        read(keychainQuery(service: serviceTokenService))
+    }
+
+    static func save(_ credential: ServiceCredential) -> Bool {
+        write(credential, to: keychainQuery(service: serviceTokenService), accessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+    }
+
+    /// Forgets a token the server no longer knows, so the app gets a new one when it next opens.
+    static func discardOwn(token: String) {
+        guard own?.token == token else { return }
+        SecItemDelete(keychainQuery(service: serviceTokenService) as CFDictionary)
+    }
+
+    // MARK: The companion token, in iCloud Keychain
+
+    private static var sharedQuery: [String: Any] {
+        var query = keychainQuery(service: sharedServiceTokenService)
+        query[kSecAttrSynchronizable as String] = true
+        return query
+    }
+
+    private static var shared: Shared? { read(sharedQuery) }
+
+    /// Puts the Mac's token in iCloud Keychain, unless iCloud sync is off. An iPhone and an
+    /// iPad both do this, so one leaves the other's alone while it has plenty of time left.
+    static func share(_ credential: ServiceCredential, replacing: Bool = false) {
+        guard CloudSync.isEnabled else { return }
+        if !replacing, let shared, shared.expires > credential.expires.addingTimeInterval(-30 * 86_400) { return }
+        _ = write(Shared(token: credential.companionToken, expires: credential.expires), to: sharedQuery, accessible: kSecAttrAccessibleAfterFirstUnlock)
+    }
+
+    // MARK: Keychain
+
+    private static func read<Value: Decodable>(_ query: [String: Any]) -> Value? {
+        var query = query
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
+        return try? JSONDecoder().decode(Value.self, from: data)
+    }
+
+    private static func write<Value: Encodable>(_ value: Value, to query: [String: Any], accessible: CFString) -> Bool {
+        guard let data = try? JSONEncoder().encode(value) else { return false }
+        var status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecItemNotFound {
+            var inserted = query
+            inserted[kSecValueData as String] = data
+            inserted[kSecAttrAccessible as String] = accessible
+            status = SecItemAdd(inserted as CFDictionary, nil)
+        }
+        if status != errSecSuccess { SupportDiagnostics.record("Could not save a service token (status \(status)).") }
+        return status == errSecSuccess
     }
 }
 

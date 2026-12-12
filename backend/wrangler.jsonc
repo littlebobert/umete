@@ -18,6 +18,14 @@
 		"DAILY_DEVICE_LIMIT": "60",
 		// Catches device-ID rotation from a single network.
 		"DAILY_IP_LIMIT": "300",
+		// Requests a day for an iPhone that passed App Attest and its Mac, together.
+		"DAILY_VERIFIED_LIMIT": "120",
+		// Everyone without a token shares this much of the global limit, so made-up
+		// device IDs can't use up what verified people rely on.
+		"DAILY_UNVERIFIED_LIMIT": "10000",
+		// App Attest registrations allowed per network per day.
+		"DAILY_ATTEST_IP_LIMIT": "50",
+		"ATTEST_APP_ID": "XDWKSAH7W3.com.justin.henry.ume.ios",
 		// Hard ceiling on total spend. At ~$0.002 per request this is ~$40/day.
 		"DAILY_GLOBAL_LIMIT": "20000",
 		"DECISIONS_MODEL": "gpt-6-luna"

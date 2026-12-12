@@ -281,7 +281,7 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                 body["model"] = model.isEmpty ? Self.decisionsDefaultModel : model
             }
             let data = usesFreeService
-                ? try await post(url: Self.umeteEndpoint, headers: ["X-Umete-Client": Self.clientVersion], body: body)
+                ? try await postToUmete(body)
                 : try await post(url: Self.decisionsEndpoint, headers: ["Authorization": "Bearer \(settings.apiKey)"], body: body)
             guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 throw MappingError.message(String(localized: "OpenAI returned an unreadable decision."))
@@ -440,7 +440,18 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         throw MappingError.message(String(localized: "Anthropic returned no mapping."))
     }
 
-    private func post(url: String, headers: [String: String], body: [String: Any]) async throws -> Data {
+    private func postToUmete(_ body: [String: Any]) async throws -> Data {
+        var headers = ["X-Umete-Client": Self.clientVersion]
+        let token = ServiceTokenStore.current
+        if let token { headers["Authorization"] = "Bearer \(token)" }
+        return try await post(url: Self.umeteEndpoint, headers: headers, body: body) { response in
+            if let token, response.value(forHTTPHeaderField: "X-Umete-Tier") == "unverified" {
+                ServiceTokenStore.discardOwn(token: token)
+            }
+        }
+    }
+
+    private func post(url: String, headers: [String: String], body: [String: Any], onResponse: (HTTPURLResponse) -> Void = { _ in }) async throws -> Data {
         guard let endpoint = URL(string: url) else { throw MappingError.message(String(localized: "Invalid provider endpoint.")) }
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
@@ -449,6 +460,7 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse { onResponse(http) }
         guard let http = response as? HTTPURLResponse, 200..<300 ~= http.statusCode else {
             let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             let providerMessage = ((json?["error"] as? [String: Any])?["message"] as? String) ?? (json?["message"] as? String)

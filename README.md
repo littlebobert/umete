@@ -31,7 +31,11 @@ Anyone with access to your unlocked device and the Umete app may be able to view
 
 Local matching always runs first. For fields it does not recognize, Umete can ask an AI which saved answer fits.
 
-By default this uses **Umete (free)**, which needs no API key and has a daily limit. Requests go to Umete's small server at `api.umete.jp`, which forwards them to OpenAI's Decisions API. The server never logs or stores request content; it keeps only a daily request count keyed by a salted hash of a random per-install ID and of your IP address, and deletes those counts after three days. You can instead connect your own OpenAI or Anthropic key for unlimited use.
+By default this uses **Umete (free)**, which needs no API key and has a daily limit. Requests go to Umete's small server at `api.umete.jp`, which forwards them to OpenAI's Decisions API. The server never logs or stores request content; it keeps a daily request count keyed by salted hashes of a random per-install ID and of your IP address, and deletes those counts after three days.
+
+To keep the free service from being abused, the iPhone and iPad app uses Apple's App Attest to show the server that it is a real copy of Umete on a real device. The server answers with a random token for that device and one for your Mac, which travels through iCloud Keychain when iCloud sync is on. Your devices then share their own daily limit instead of the one unverified devices share. The server keeps only salted hashes of the tokens, for up to 180 days, and the tokens say nothing about you. Matching works without one.
+
+You can instead connect your own OpenAI or Anthropic key for unlimited use.
 
 The "OpenAI Decisions (your key)" option calls the same API directly with your own OpenAI key. It asks one multiple-choice question per unmatched field, applies a match only when the model is confident, and costs a fraction of a cent per form because only input tokens are billed.
 

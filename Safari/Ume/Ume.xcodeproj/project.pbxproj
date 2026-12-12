@@ -30,6 +30,7 @@
 		A10000330000000000000001 /* CloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000300000000000000001 /* CloudSync.swift */; };
 		A10000340000000000000001 /* CloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000300000000000000001 /* CloudSync.swift */; };
 		A10000410000000000000001 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000420000000000000001 /* SettingsView.swift */; };
+		A10000710000000000000001 /* ServiceAttestation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000700000000000000001 /* ServiceAttestation.swift */; };
 		A10000510000000000000001 /* SpotlightIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000500000000000000001 /* SpotlightIndex.swift */; };
 		A10000520000000000000001 /* SpotlightIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000500000000000000001 /* SpotlightIndex.swift */; };
 		A10000630000000000000001 /* AnimatedAppIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000600000000000000001 /* AnimatedAppIcon.swift */; };
@@ -115,6 +116,7 @@
 		A10000210000000000000001 /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = background.js; path = ../../../Extension/background.js; sourceTree = "<group>"; };
 		A10000300000000000000001 /* CloudSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSync.swift; sourceTree = "<group>"; };
 		A10000420000000000000001 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		A10000700000000000000001 /* ServiceAttestation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceAttestation.swift; sourceTree = "<group>"; };
 		A10000500000000000000001 /* SpotlightIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotlightIndex.swift; sourceTree = "<group>"; };
 		A10000600000000000000001 /* AnimatedAppIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimatedAppIcon.swift; sourceTree = "<group>"; };
 		A10000610000000000000001 /* umete-icon-sketch.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "umete-icon-sketch.jpg"; sourceTree = "<group>"; };
@@ -233,6 +235,7 @@
 				D0A1D2E2301B98AE0082FD16 /* AppDelegate.swift */,
 				D0A1D2E4301B98AE0082FD16 /* SceneDelegate.swift */,
 				A10000420000000000000001 /* SettingsView.swift */,
+				A10000700000000000000001 /* ServiceAttestation.swift */,
 				D0A1D2E6301B98AE0082FD16 /* LaunchScreen.storyboard */,
 				D0A1D2E9301B98AE0082FD16 /* Main.storyboard */,
 				D0A1D2EC301B98AE0082FD16 /* Info.plist */,
@@ -483,6 +486,7 @@
 				D0A1D2E3301B98AE0082FD16 /* AppDelegate.swift in Sources */,
 				D0A1D2E5301B98AE0082FD16 /* SceneDelegate.swift in Sources */,
 				A10000410000000000000001 /* SettingsView.swift in Sources */,
+				A10000710000000000000001 /* ServiceAttestation.swift in Sources */,
 			);
 		};
 		D0A1D2ED301B98AE0082FD16 /* Sources */ = {
