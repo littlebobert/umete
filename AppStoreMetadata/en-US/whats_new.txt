@@ -1,3 +1,2 @@
-On iPhone, you can now add and edit addresses, doctors, and emergency contacts in Saved Data, not just on the Mac.
-On iPhone, you pick a date from a date wheel, a gender from a list, and a phone number's country code from a list of countries.
-If you save your gender as Prefer not to say, Umete picks that choice on forms, however they word it, in English, Japanese, and Korean.
+Free AI matching is more reliable at busy times. Open Umete once, and your iPhone or iPad gets a higher daily limit of its own.
+If you also use Umete for Mac with iCloud sync on, your Mac shares that limit.
