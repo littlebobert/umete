@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Country code menus where several countries share +1</title>
+</head>
+<body>
+<!-- Each form is its own phone question; only its country code menu differs. -->
+<form id="iso"><label>Country code <select id="isoCode"><option value="">Select</option><option value="AF">AF +93</option><option value="AS">AS +1</option><option value="CA">CA +1</option><option value="JP">JP +81</option><option value="US">United States +1</option></select></label><label>Phone number <input type="tel"></label></form>
+<!-- Every +1 country has the same value, so setting the value alone picks the first. -->
+<form id="same"><label>Country code <select id="sameCode"><option value="">Select</option><option value="+1">American Samoa (+1)</option><option value="+1">Canada (+1)</option><option value="+81">Japan (+81)</option><option value="+1">United States (+1)</option></select></label><label>Phone number <input type="tel"></label></form>
+<!-- The site already chose a +1 country. -->
+<form id="chosen"><label>Country code <select id="chosenCode"><option value="AS">American Samoa +1</option><option value="CA" selected>Canada +1</option><option value="US">United States +1</option></select></label><label>Phone number <input type="tel"></label></form>
+<!-- No default: the browser shows the first option, which nobody chose. -->
+<form id="first"><label>Country code <select id="firstCode"><option value="AS">American Samoa +1</option><option value="CA">Canada +1</option><option value="US">United States +1</option></select></label><label>Phone number <input type="tel"></label></form>
+</body>
+</html>

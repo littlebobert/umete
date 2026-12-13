@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { callingCodeFromOption, countryCodeDigits, resolveCountryCode, valueForField } = require("../Extension/lib/phone.js");
+const { callingCodeFromOption, countryCodeDigits, preferredCallingCodeOption, resolveCountryCode, valueForField } = require("../Extension/lib/phone.js");
 
 test("country code text fields receive only the saved dialing code", () => {
   const phone = { value: "09012345678", countryCode: "81" };
@@ -110,4 +110,36 @@ test("related phone context disambiguates two completed phone numbers", () => {
   });
   assert.equal(resolution.saved, personal);
   assert.equal(resolution.result, "matched related phone field");
+});
+
+test("a shared calling code picks a likely country, not the first one listed", () => {
+  const pick = (texts, code, hints) => {
+    const options = texts.map((text) => (typeof text === "string" ? { text, value: "" } : text));
+    return preferredCallingCodeOption(options, code, hints)?.text;
+  };
+  const named = ["American Samoa +1", "Canada +1", "Puerto Rico +1", "United States +1", "U.S. Virgin Islands +1"];
+  assert.equal(pick(named, "1"), "United States +1");
+  assert.equal(pick(named, "1", { countries: ["CA"] }), "Canada +1");
+  assert.equal(pick(named, "1", { countries: ["JP"] }), "United States +1");
+  // Addresses in two of the countries don't say which.
+  assert.equal(pick(named, "1", { countries: ["CA", "US"] }), "United States +1");
+  assert.equal(pick(named, "1", { language: "en-CA" }), "Canada +1");
+  assert.equal(pick(named, "1", { language: "ja-JP" }), "United States +1");
+  assert.equal(pick(named, "1", { countries: ["US"], language: "en-CA" }), "United States +1");
+  for (const us of ["US +1", "+1 US", "United States (+1)", "+1 (United States)", "United States (US) +1", "USA +1", "United States of America (1)", "United States/Canada +1", "アメリカ合衆国 +1", "アメリカ +1"]) {
+    assert.equal(pick(["AS +1", "Virgin Islands (US) +1", us], "1"), us);
+  }
+  // Only the values say which country.
+  assert.equal(pick([{ text: "+1", value: "1|AS" }, { text: "+1 ", value: "1|US" }], "1"), "+1 ");
+  assert.equal(pick(["Guernsey +44", "Isle of Man +44", "United Kingdom +44"], "44"), "United Kingdom +44");
+  assert.equal(pick(["Kazakhstan +7", "Russia +7"], "7"), "Russia +7");
+  // Names it can't read keep the first option, and no options stay none.
+  assert.equal(pick(["Aaa +1", "Bbb +1"], "1"), "Aaa +1");
+  assert.equal(pick([], "1"), undefined);
+});
+
+test("a country the site already chose stays", () => {
+  const options = [{ text: "American Samoa +1" }, { text: "Canada +1" }, { text: "United States +1" }];
+  assert.equal(preferredCallingCodeOption(options, "1", { chosen: options[1], countries: ["US"] }), options[1]);
+  assert.equal(preferredCallingCodeOption(options, "1", { chosen: { text: "Japan +81" } }), options[2]);
 });

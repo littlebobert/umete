@@ -3,7 +3,7 @@
 // checked field by field. Unlike run.js, which scores the Chromium corpus with
 // page scripts off, these pages imitate one site's widgets closely.
 //
-// Usage: node scenarios.js [--only delta|american-booking|american|american-passport|priceline|gender-buttons|dates]
+// Usage: node scenarios.js [--only delta|american-booking|american|american-passport|priceline|gender-buttons|dates|country-codes|country-codes-canada]
 
 const path = require("node:path");
 const { webkit } = require("playwright");
@@ -56,6 +56,8 @@ function shown(selector) {
   let element = document.querySelector(selector);
   if (!element) return null;
   element = element.shadowRoot?.querySelector("select, input, button") || element;
+  // Options can share a value, so these are told apart by their text.
+  if (element.matches("option") && element.parentElement.querySelectorAll(`option[value="${element.value}"]`).length > 1) return element.textContent.trim();
   if (element.matches("button")) return element.querySelector(".dropdown__placeholder--text")?.textContent.trim() ?? element.textContent.trim();
   return element.value;
 }
@@ -192,6 +194,29 @@ const SCENARIOS = [
       "#m": "7",
       "#d": "9",
       "#y": "1984"
+    }
+  },
+  {
+    // Many countries share +1. The saved address says which one, and a country
+    // the site already chose stays.
+    name: "country-codes",
+    page: "scenarios/country-codes.html",
+    answers: [typed("Phone number", "+1 8135550100", "phone"), ADDRESS],
+    expect: {
+      "#isoCode option:checked": "US",
+      "#sameCode option:checked": "United States (+1)",
+      "#chosenCode option:checked": "CA",
+      "#firstCode option:checked": "US"
+    }
+  },
+  {
+    name: "country-codes-canada",
+    page: "scenarios/country-codes.html",
+    answers: [typed("Phone number", "+1 4165550100", "phone"), { ...ADDRESS, value: { ...ADDRESS.value, countryCode: "CA", countryName: "Canada" } }],
+    expect: {
+      "#isoCode option:checked": "CA",
+      "#sameCode option:checked": "Canada (+1)",
+      "#firstCode option:checked": "CA"
     }
   }
 ];

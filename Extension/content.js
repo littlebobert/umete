@@ -23,7 +23,7 @@
 
   const { deepQuerySelectorAll, isUserVisible } = UmeDOM;
   const { dateOrder, describesWholeDate, formatDateParts, parseDateParts } = UmeDate;
-  const { callingCodeFromOption, countryCodeDigits, digitsOnly, resolveCountryCode, valueForField: phoneValueForField } = UmePhone;
+  const { callingCodeFromOption, countryCodeDigits, digitsOnly, preferredCallingCodeOption, resolveCountryCode, valueForField: phoneValueForField } = UmePhone;
 
   function elementById(element, id) {
     const root = element.getRootNode?.();
@@ -683,19 +683,29 @@
     if (!option) return false;
     if (isCustomCombobox(element)) return chooseComboboxOption(element, option);
     setNativeValue(element, option.value);
-    if (element.value !== option.value) option.selected = true;
+    // Setting the value picks the first option that has it; several can share one.
+    if (!option.selected) option.selected = true;
     element.dispatchEvent(new Event("input", { bubbles: true }));
     element.dispatchEvent(new Event("change", { bubbles: true }));
     return element.value === option.value || option.selected;
   }
 
+  // The countries of the saved addresses, from the latest Fill, which tell apart
+  // countries that share a calling code.
+  let savedAddressCountries = [];
+
   function applyCountryCodeSelect(element, code) {
     const target = digitsOnly(code);
     if (!target) return false;
     const candidates = dropdownOptions(element).filter((option) => compactText(option.text) || String(option.value || "").trim());
-    const option = candidates.find((candidate) => callingCodeFromOption(candidate.value, candidate.text) === target)
-      || candidates.find((candidate) => new RegExp(`\\+${target}(?:\\D|$)`).test(compactText(candidate.text)))
-      || candidates.find((candidate) => {
+    // A first option nobody marked as selected is only what the browser shows.
+    const chosen = candidates.find((candidate) => candidate.selected && (candidate !== candidates[0] || candidate.defaultSelected));
+    const pick = (matches) => preferredCallingCodeOption(candidates.filter(matches), target, {
+      chosen, countries: savedAddressCountries, language: navigator.language
+    });
+    const option = pick((candidate) => callingCodeFromOption(candidate.value, candidate.text) === target)
+      || pick((candidate) => new RegExp(`\\+${target}(?:\\D|$)`).test(compactText(candidate.text)))
+      || pick((candidate) => {
         const groups = compactText(candidate.text).match(/\+\d{1,3}/g) || [];
         return groups.some((group) => digitsOnly(group) === target);
       });
@@ -1165,6 +1175,9 @@
 
   // Fill, then the comboboxes it set aside, one at a time, then gender buttons.
   async function fillAnswersAndOpenLists(savedEntries, diagnosticsEnabled = false) {
+    savedAddressCountries = savedEntries
+      .filter((entry) => UmeMatcher.answerType(entry) === "address")
+      .map((entry) => String(entry.value?.countryCode || "").toUpperCase());
     const result = fillAnswers(savedEntries, diagnosticsEnabled);
     const counts = { filled: result.filled, unmatched: result.unmatched, matchedButNotApplied: result.matchedButNotApplied, skippedDuplicates: result.skippedDuplicates };
     for (const { element, match } of result.setAside) {

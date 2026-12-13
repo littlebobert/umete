@@ -47,6 +47,30 @@
     return match ? digitsOnly(match[1]) : "";
   }
 
+  // The country a shared calling code is taken to mean when nothing says which,
+  // like the first region listed for it in the app's CallingCodes.
+  const MAIN_REGIONS = {
+    1: "US", 7: "RU", 34: "ES", 39: "IT", 44: "GB", 47: "NO", 61: "AU", 64: "NZ",
+    212: "MA", 246: "IO", 262: "RE", 290: "SH", 358: "FI", 590: "GP", 599: "CW"
+  };
+
+  // Which of several options with the same calling code to pick: "+1" is the
+  // United States, Canada, American Samoa, and more. The one the site already
+  // chose stays. Then the country of a saved address, the browser's region, and
+  // the code's main country decide, in that order.
+  function preferredCallingCodeOption(options, code, { chosen = null, countries = [], language = "" } = {}) {
+    if (options.length < 2) return options[0] || null;
+    if (chosen && options.includes(chosen)) return chosen;
+    const regions = options.map((option) => UmeMatcher.callingCodeOptionRegions(option));
+    const withRegion = (region) => options.find((_option, index) => region && regions[index].includes(region));
+    const addressed = [...new Set(countries.map(withRegion).filter(Boolean))];
+    const browserRegion = String(language).match(/[-_]([A-Za-z]{2})(?:[-_]|$)/)?.[1].toUpperCase();
+    return (addressed.length === 1 ? addressed[0] : null)
+      || withRegion(browserRegion)
+      || withRegion(MAIN_REGIONS[code])
+      || options[0];
+  }
+
   function resolveCountryCode(savedEntries, relatedPhoneField) {
     const phones = (savedEntries || []).filter((saved) => UmeMatcher.answerType(saved) === "phone" && countryCodeDigits(saved));
     const codes = [...new Set(phones.map(countryCodeDigits))];
@@ -64,5 +88,5 @@
     return { codes, saved: null, result: codes.length ? "conflicting saved country codes" : "no saved phone country code" };
   }
 
-  return { callingCodeFromOption, countryCodeDigits, digitsOnly, localNumberDigits, resolveCountryCode, valueForField };
+  return { callingCodeFromOption, countryCodeDigits, digitsOnly, localNumberDigits, preferredCallingCodeOption, resolveCountryCode, valueForField };
 });

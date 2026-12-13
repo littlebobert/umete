@@ -1001,7 +1001,7 @@
   const ADDRESS_LIMITS = { addressLine1: 240, addressLine2: 240, locality: 120, administrativeArea: 120, postalCode: 32, countryName: 120 };
   const PASSPORT_LIMITS = { number: 32, issuingCountryName: 120, nationalityName: 120 };
   const COUNTRY_ALIASES = {
-    "usa": "US", "u s a": "US", "united states of america": "US", "us": "US", "america": "US",
+    "usa": "US", "u s a": "US", "united states of america": "US", "us": "US", "america": "US", "米国": "US", "アメリカ": "US",
     "uk": "GB", "u k": "GB", "great britain": "GB", "britain": "GB", "england": "GB",
     "south korea": "KR", "korea republic of": "KR", "republic of korea": "KR", "korea south": "KR",
     "viet nam": "VN", "russian federation": "RU", "czech republic": "CZ", "holland": "NL"
@@ -1071,6 +1071,26 @@
       if (candidate && byName.has(candidate)) return byName.get(candidate);
     }
     return "";
+  }
+
+  // The regions a calling code menu's option stands for: "AS +1", "United States
+  // (+1)", "1|US", or "United States/Canada +1", which is two.
+  function callingCodeOptionRegions(option) {
+    const { codes, byName } = regions();
+    for (const token of String(option?.value ?? "").split(/[^A-Za-z]+/)) {
+      if (/^[A-Za-z]{2}$/.test(token) && String(option.value).trim().length <= 8 && codes.has(token.toUpperCase())) return [token.toUpperCase()];
+    }
+    const name = String(option?.text ?? "").replace(/[(（]?\+?\d[\d\s-]*[)）]?/g, " ").replace(/\s+/g, " ").trim();
+    const found = new Set();
+    for (const part of [name, ...name.split(/\s*[/&,]\s*|\s+(?:and|or)\s+/)]) {
+      for (const candidate of [part, part.replace(/\s*[([（].*$/, "")]) {
+        const region = /^[A-Z]{2}$/.test(candidate) && codes.has(candidate)
+          ? candidate
+          : byName.get(normalize(candidate)) || byName.get(candidate.trim().toLowerCase());
+        if (region) found.add(region);
+      }
+    }
+    return [...found];
   }
 
   function twoDigitYear(year) {
@@ -1290,5 +1310,5 @@
     return { answers: mergeEntries(result, loose), structured };
   }
 
-  return { addressFieldPart, addressValue, answerType, bestMatch, composedFullName, compatible, contactCategory, contactFieldInfo, contactParts, contactValue, genderValue, isSensitiveField, looksGenerated, mergeEntries, nameFieldPart, normalize, overlap, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex };
+  return { addressFieldPart, addressValue, answerType, bestMatch, callingCodeOptionRegions, composedFullName, compatible, contactCategory, contactFieldInfo, contactParts, contactValue, genderValue, isSensitiveField, looksGenerated, mergeEntries, nameFieldPart, normalize, overlap, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex };
 });
