@@ -51,18 +51,18 @@
         }
       }
     },
-    "%lld saved answers, encrypted. Tap an answer to edit it." : {
+    "%lld saved answers, encrypted. Tap an answer to edit or delete it." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保存済みの回答は%lld件で、暗号化されています。回答をタップすると編集できます。"
+            "value" : "保存済みの回答は%lld件で、暗号化されています。回答をタップすると編集や削除ができます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "저장된 답변 %lld개(암호화됨). 답변을 탭하여 편집하세요."
+            "value" : "저장된 답변 %lld개(암호화됨). 답변을 탭하여 편집하거나 삭제하세요."
           }
         },
         "en" : {
@@ -71,13 +71,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld saved answer, encrypted. Tap an answer to edit it."
+                  "value" : "%lld saved answer, encrypted. Tap an answer to edit or delete it."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld saved answers, encrypted. Tap an answer to edit it."
+                  "value" : "%lld saved answers, encrypted. Tap an answer to edit or delete it."
                 }
               }
             }
@@ -1268,6 +1268,22 @@
         }
       }
     },
+    "Delete Answer" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答を削除"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "답변 삭제"
+          }
+        }
+      }
+    },
     "Delete every saved answer on all your devices?" : {
       "localizations" : {
         "ja" : {
@@ -1360,6 +1376,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "저장된 API 키를 삭제하겠습니까?"
+          }
+        }
+      }
+    },
+    "Delete this answer on all your devices?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この回答をすべてのデバイスから削除しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모든 기기에서 이 답변을 삭제하겠습니까?"
+          }
+        }
+      }
+    },
+    "Delete this answer on this device?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この回答をこのデバイスから削除しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 기기에서 이 답변을 삭제하겠습니까?"
           }
         }
       }
@@ -1481,18 +1529,18 @@
         }
       }
     },
-    "Double-click a label or value to edit; click a type to change it. A value with several lines, like a medication list, opens in a larger editor; press Option-Return while editing a value to give it more lines. Phone, Address, and Contact use structured editors so Umete can fill related fields automatically. Add each doctor or emergency contact once and Umete fills their name, phone, and other details wherever a form asks for them." : {
+    "Double-click a label or value to edit; click a type to change it. To delete an answer, select it and click Delete, or Control-click it. A value with several lines, like a medication list, opens in a larger editor; press Option-Return while editing a value to give it more lines. Phone, Address, and Contact use structured editors so Umete can fill related fields automatically. Add each doctor or emergency contact once and Umete fills their name, phone, and other details wherever a form asks for them." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ラベルまたは値をダブルクリックすると編集でき、種類をクリックすると変更できます。服用中の薬の一覧のように複数行ある値は、大きなエディタで開きます。値の編集中にOptionキーを押しながらReturnキーを押すと、行を追加できます。「電話番号」「住所」「連絡先」は専用のエディタで編集するため、Umeteが関連する項目にも自動で入力できます。医師や緊急連絡先は一度追加しておけば、フォームで求められたときにUmeteが名前や電話番号などの詳細を入力します。"
+            "value" : "ラベルまたは値をダブルクリックすると編集でき、種類をクリックすると変更できます。回答を削除するには、選択して「削除」をクリックするか、Controlキーを押しながらクリックします。服用中の薬の一覧のように複数行ある値は、大きなエディタで開きます。値の編集中にOptionキーを押しながらReturnキーを押すと、行を追加できます。「電話番号」「住所」「連絡先」は専用のエディタで編集するため、Umeteが関連する項目にも自動で入力できます。医師や緊急連絡先は一度追加しておけば、フォームで求められたときにUmeteが名前や電話番号などの詳細を入力します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "레이블이나 값을 이중 클릭하여 편집하고, 유형을 클릭하여 변경하세요. 복용 약 목록처럼 여러 줄로 된 값은 더 큰 편집기에서 열리며, 값을 편집하는 동안 Option-Return을 누르면 줄을 추가할 수 있습니다. 전화번호, 주소, 연락처는 구조화된 편집기를 사용하므로 Umete가 관련 항목을 자동으로 채울 수 있습니다. 의사나 비상 연락처를 한 번만 추가하면 양식에서 요청할 때마다 Umete가 이름, 전화번호 및 기타 세부 정보를 채웁니다."
+            "value" : "레이블이나 값을 이중 클릭하여 편집하고, 유형을 클릭하여 변경하세요. 답변을 삭제하려면 선택한 후 삭제를 클릭하거나 Control-클릭하세요. 복용 약 목록처럼 여러 줄로 된 값은 더 큰 편집기에서 열리며, 값을 편집하는 동안 Option-Return을 누르면 줄을 추가할 수 있습니다. 전화번호, 주소, 연락처는 구조화된 편집기를 사용하므로 Umete가 관련 항목을 자동으로 채울 수 있습니다. 의사나 비상 연락처를 한 번만 추가하면 양식에서 요청할 때마다 Umete가 이름, 전화번호 및 기타 세부 정보를 채웁니다."
           }
         }
       }
@@ -4970,6 +5018,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "저장된 여권 정보가 너무 깁니다."
+          }
+        }
+      }
+    },
+    "This can’t be undone." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この操作は取り消せません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 작업은 취소할 수 없습니다."
           }
         }
       }

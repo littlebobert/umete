@@ -300,6 +300,10 @@ final class SettingsModel: ObservableObject {
         await load()
     }
 
+    func delete(id: String) async -> String? {
+        await saving { try AnswerStore.delete(id: id) }
+    }
+
     func clearAnswers() async {
         do {
             try AnswerStore.clear()
@@ -596,7 +600,7 @@ struct SavedDataTab: View {
                     .onDelete { offsets in Task { await model.delete(at: offsets) } }
                 } footer: {
                     if !model.answers.isEmpty {
-                        Text("\(model.answers.count) saved answers, encrypted. Tap an answer to edit it.")
+                        Text("\(model.answers.count) saved answers, encrypted. Tap an answer to edit or delete it.")
                     }
                 }
                 if !model.answers.isEmpty {
@@ -753,6 +757,37 @@ struct AnswerRow: View {
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The button at the end of each editor sheet that deletes the saved answer it edits.
+struct DeleteAnswerSection: View {
+    @EnvironmentObject private var model: SettingsModel
+    let answerID: String
+    @Binding var problem: String?
+    let onDelete: () -> Void
+    @State private var confirms = false
+
+    var body: some View {
+        Section {
+            Button("Delete Answer", role: .destructive) { confirms = true }
+                .confirmationDialog(
+                    model.syncEnabled
+                        ? String(localized: "Delete this answer on all your devices?")
+                        : String(localized: "Delete this answer on this device?"),
+                    isPresented: $confirms,
+                    titleVisibility: .visible
+                ) {
+                    Button("Delete Answer", role: .destructive) {
+                        Task {
+                            problem = await model.delete(id: answerID)
+                            if problem == nil { onDelete() }
+                        }
+                    }
+                } message: {
+                    Text("This can’t be undone.")
+                }
+        }
     }
 }
 
@@ -926,6 +961,9 @@ struct AnswerEditorSheet: View {
                 if let problem {
                     Section { Text(problem).foregroundColor(.red) }
                 }
+                if let answerID {
+                    DeleteAnswerSection(answerID: answerID, problem: $problem) { dismiss() }
+                }
             }
             .onChange(of: type) { [type] newType in
                 // Carry the number across: into the picker when the answer
@@ -1031,6 +1069,9 @@ struct PassportEditorSheet: View {
                 if let problem {
                     Section { Text(problem).foregroundColor(.red) }
                 }
+                if let answerID {
+                    DeleteAnswerSection(answerID: answerID, problem: $problem) { dismiss() }
+                }
             }
             .navigationTitle(answerID == nil ? String(localized: "New Passport") : String(localized: "Edit Passport"))
             .navigationBarTitleDisplayMode(.inline)
@@ -1129,6 +1170,9 @@ struct AddressEditorSheet: View {
                 }
                 if let problem {
                     Section { Text(problem).foregroundColor(.red) }
+                }
+                if let answerID {
+                    DeleteAnswerSection(answerID: answerID, problem: $problem) { dismiss() }
                 }
             }
             .navigationTitle(answerID == nil ? String(localized: "New Address") : String(localized: "Edit Address"))
@@ -1265,6 +1309,9 @@ struct ContactEditorSheet: View {
                 }
                 if let problem {
                     Section { Text(problem).foregroundColor(.red) }
+                }
+                if let answerID {
+                    DeleteAnswerSection(answerID: answerID, problem: $problem) { dismiss() }
                 }
             }
             .navigationTitle(title)

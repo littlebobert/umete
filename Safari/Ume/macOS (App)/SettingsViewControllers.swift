@@ -1473,7 +1473,7 @@ final class AISettingsViewController: NSViewController, NSTextFieldDelegate {
     }
 }
 
-final class SavedDataViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+final class SavedDataViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSMenuDelegate {
     private let table = NSTableView()
     private let deleteButton = NSButton()
     private let addMenu = NSPopUpButton(frame: .zero, pullsDown: true)
@@ -1518,6 +1518,9 @@ final class SavedDataViewController: NSViewController, NSTableViewDataSource, NS
         table.target = self
         table.doubleAction = #selector(beginInlineEditing)
         table.rowHeight = 24
+        let rowMenu = NSMenu()
+        rowMenu.delegate = self
+        table.menu = rowMenu
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.handleTableKey(event) else { return event }
             return nil
@@ -1560,7 +1563,7 @@ final class SavedDataViewController: NSViewController, NSTableViewDataSource, NS
         buttons.orientation = .horizontal
         buttons.spacing = 8
 
-        let stack = paneStack(title: String(localized: "Saved Data", comment: "Settings tab name"), description: String(localized: "Double-click a label or value to edit; click a type to change it. A value with several lines, like a medication list, opens in a larger editor; press Option-Return while editing a value to give it more lines. Phone, Address, and Contact use structured editors so Umete can fill related fields automatically. Add each doctor or emergency contact once and Umete fills their name, phone, and other details wherever a form asks for them."))
+        let stack = paneStack(title: String(localized: "Saved Data", comment: "Settings tab name"), description: String(localized: "Double-click a label or value to edit; click a type to change it. To delete an answer, select it and click Delete, or Control-click it. A value with several lines, like a medication list, opens in a larger editor; press Option-Return while editing a value to give it more lines. Phone, Address, and Contact use structured editors so Umete can fill related fields automatically. Add each doctor or emergency contact once and Umete fills their name, phone, and other details wherever a form asks for them."))
         stack.addArrangedSubview(scroll)
         stack.addArrangedSubview(buttons)
         view.addSubview(stack)
@@ -1588,6 +1591,7 @@ final class SavedDataViewController: NSViewController, NSTableViewDataSource, NS
     private func reload() {
         answers = (try? AnswerStore.load()) ?? []
         table.reloadData()
+        updateDeleteButton()
     }
 
     override func viewWillDisappear() {
@@ -1728,12 +1732,12 @@ final class SavedDataViewController: NSViewController, NSTableViewDataSource, NS
     /// Edits a text value in a text view: for values that already have several
     /// lines, and for a one-line value when Option-Return is pressed in its field.
     private func presentMultilineEditor(row: Int, text: String? = nil) {
-        guard let answer = answerForRow(row) else { return }
+        guard let answer = answerForRow(row), let id = answer["answerID"] as? String else { return }
         let controller = MultilineValuePopoverViewController(text: text ?? (answer["value"] as? String ?? ""))
         controller.onApply = { [weak self, weak controller] in
             guard let self, let controller else { return }
             let value = controller.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            self.persistChanges(row: row) { answer in answer["value"] = value }
+            self.persistChanges(id: id) { answer in answer["value"] = value }
         }
         present(controller, row: row)
     }
@@ -1803,9 +1807,10 @@ final class SavedDataViewController: NSViewController, NSTableViewDataSource, NS
         displayedAnswers[safe: row]
     }
 
-    private func persistChanges(row: Int, mutate: (inout [String: Any]) -> Void) {
-        if row == answers.count {
-            guard var draft = draftAnswer else { return }
+    /// Takes the answer's ID, not its row: a popover can outlive a deletion that moves
+    /// another answer into its row.
+    private func persistChanges(id: String, mutate: (inout [String: Any]) -> Void) {
+        if var draft = draftAnswer, draft["answerID"] as? String == id {
             mutate(&draft)
             draftAnswer = draft
             if !commitDraftIfComplete() {
@@ -1813,7 +1818,6 @@ final class SavedDataViewController: NSViewController, NSTableViewDataSource, NS
             }
             return
         }
-        guard answers.indices.contains(row), let id = answers[row]["answerID"] as? String else { return }
         do {
             var all = try AnswerStore.load()
             guard let index = all.firstIndex(where: { $0["answerID"] as? String == id }) else { return }
@@ -1957,7 +1961,7 @@ final class SavedDataViewController: NSViewController, NSTableViewDataSource, NS
     }
 
     private func presentPhonePopover(row: Int) {
-        guard let answer = answerForRow(row) else { return }
+        guard let answer = answerForRow(row), let id = answer["answerID"] as? String else { return }
         let countryField = NSTextField()
         countryField.placeholderString = String(localized: "e.g. 81", comment: "Example phone calling code; use the code for a country where this language is spoken")
         countryField.stringValue = Self.inferredCallingCode(from: answer)
@@ -1966,7 +1970,7 @@ final class SavedDataViewController: NSViewController, NSTableViewDataSource, NS
         numberField.stringValue = answer["value"] as? String ?? ""
         let controller = PhonePopoverViewController(countryField: countryField, numberField: numberField)
         controller.onApply = { [weak self] in
-            self?.persistChanges(row: row) { answer in
+            self?.persistChanges(id: id) { answer in
                 answer["countryCode"] = countryField.stringValue.trimmingCharacters(in: .whitespaces).isEmpty ? nil : countryField.stringValue.filter(\.isNumber)
                 answer["value"] = numberField.stringValue
             }
@@ -1975,14 +1979,14 @@ final class SavedDataViewController: NSViewController, NSTableViewDataSource, NS
     }
 
     private func presentDatePopover(row: Int) {
-        guard let answer = answerForRow(row) else { return }
+        guard let answer = answerForRow(row), let id = answer["answerID"] as? String else { return }
         let picker = NSDatePicker()
         picker.datePickerStyle = .textFieldAndStepper
         picker.datePickerElements = [.yearMonthDay]
         picker.dateValue = Self.parseDate(answer["value"] as? String) ?? Date()
         let controller = DatePopoverViewController(picker: picker)
         controller.onApply = { [weak self] in
-            self?.persistChanges(row: row) { answer in
+            self?.persistChanges(id: id) { answer in
                 answer["value"] = Self.formatDate(picker.dateValue)
             }
         }
@@ -2367,14 +2371,39 @@ final class SavedDataViewController: NSViewController, NSTableViewDataSource, NS
         }
     }
 
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        guard displayedAnswers.indices.contains(table.clickedRow) else { return }
+        menu.addItem(withTitle: String(localized: "Delete"), action: #selector(deleteClicked), keyEquivalent: "").target = self
+    }
+
+    @objc private func deleteClicked() {
+        deleteAnswer(row: table.clickedRow)
+    }
+
     @objc private func deleteSelected() {
-        let row = table.selectedRow
+        deleteAnswer(row: table.selectedRow)
+    }
+
+    private func deleteAnswer(row: Int) {
         if draftAnswer != nil && row == answers.count {
             discardDraft()
             return
         }
         guard answers.indices.contains(row), let id = answers[row]["answerID"] as? String else { return }
-        do { try AnswerStore.delete(id: id); reload() } catch { present(error) }
+        // A cell still being edited saves to its row when it closes, and by then the row
+        // holds the next answer. Drop the edit if it's on the answer being deleted, and
+        // save it first if it's on another one.
+        if let editor = view.window?.firstResponder as? NSTextView, let field = editor.delegate as? NSTextField, field.isDescendant(of: table) {
+            if field.tag == row {
+                field.abortEditing()
+                field.isEditable = false
+            }
+            view.window?.makeFirstResponder(table)
+        }
+        do { try AnswerStore.delete(id: id) } catch { present(error) }
+        table.deselectAll(nil)
+        reload()
     }
 
     @objc private func clearAll() {
