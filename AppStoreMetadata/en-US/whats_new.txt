@@ -1,4 +1,3 @@
-Umete now fills more of each form:
-• Gender questions that use Male and Female buttons.
-• Billing address fields that sit beside card details. Card details themselves are still never filled.
-• Dates of birth in a single box, with the whole date in the order the page expects.
+• Delete a saved answer right from its edit screen. Swiping to delete still works too.
+• Country code menus now pick the right country when several share a code, so +1 fills as United States instead of American Samoa. With a saved address, Umete goes by its country.
+• If a site has already chosen the right country code, Umete leaves it alone.
