@@ -169,6 +169,35 @@ class StoreMetadataTests(unittest.TestCase):
         self.assertEqual(posts, ["/reviewSubmissionItems"])
         self.assertNotIn(("PATCH", "/appStoreVersions/v1/relationships/build"), [(m, u) for m, u, _ in calls])
 
+    def create_version(self, versions, *, dry_run=False):
+        calls = []
+
+        def fake_request(url, *, token, method="GET", payload=None):
+            calls.append((method, url.replace(BASE, "").split("?")[0], payload))
+            if method == "GET":
+                return {"data": versions}
+            return {"data": {"id": "v2", "attributes": {**payload["data"]["attributes"], "appVersionState": "PREPARE_FOR_SUBMISSION"}}}
+
+        with patch.object(metadata, "request_json", side_effect=fake_request):
+            metadata.create("token", "app", "0.5.12", dry_run)
+        return [(method, path, payload["data"]) for method, path, payload in calls if method != "GET"]
+
+    def test_create_adds_a_version_released_like_the_newest(self) -> None:
+        live = {"id": "v1", "attributes": {"versionString": "0.5.11", "appVersionState": "READY_FOR_DISTRIBUTION", "releaseType": "MANUAL"}}
+        self.assertEqual(self.create_version([live], dry_run=True), [])
+        [(method, path, data)] = self.create_version([live])
+        self.assertEqual((method, path), ("POST", "/appStoreVersions"))
+        self.assertEqual(data["attributes"], {"platform": "IOS", "versionString": "0.5.12", "releaseType": "MANUAL"})
+        self.assertEqual(data["relationships"]["app"]["data"], {"type": "apps", "id": "app"})
+
+    def test_create_leaves_a_version_being_prepared_alone(self) -> None:
+        def draft(number):
+            return {"id": "v1", "attributes": {"versionString": number, "appVersionState": "PREPARE_FOR_SUBMISSION"}}
+
+        self.assertEqual(self.create_version([draft("0.5.12")]), [])
+        with self.assertRaises(SystemExit):
+            self.create_version([draft("0.5.13")])
+
     def test_refuses_when_no_version_is_being_prepared(self) -> None:
         live = {"id": "ver-0", "attributes": {"versionString": "0.1", "appVersionState": "READY_FOR_DISTRIBUTION"}}
         with patch.object(metadata, "request_json", return_value={"data": [live]}):

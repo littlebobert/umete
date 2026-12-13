@@ -30,7 +30,7 @@ Opening the pull request needs **Settings → Actions → General → Workflow p
 
 ## Updating the listing for a release
 
-1. Create the next version in App Store Connect (the `+` next to iOS App), so there is a version being prepared.
+1. Create the next version, so there is one being prepared: run the workflow with mode **create** and a **version** (like `0.5.12`), or use the `+` next to iOS App in App Store Connect. It keeps the newest version's listing, and is released the same way (by hand or after approval).
 2. Edit the files, commit, and open a pull request. The workflow checks lengths and URLs on every pull request that changes them.
 3. After merging, run the workflow with mode **push** and **dry run** checked. The run's summary lists each change.
 4. Run it again with **dry run** unchecked to apply them.
@@ -38,6 +38,7 @@ Opening the pull request needs **Settings → Actions → General → Workflow p
 From a terminal:
 
 ```bash
+gh workflow run app-store-metadata.yml -f mode=create -f version=0.5.12 -f dry_run=false
 gh workflow run app-store-metadata.yml -f mode=push -f dry_run=true
 gh workflow run app-store-metadata.yml -f mode=push -f dry_run=false
 ```

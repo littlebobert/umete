@@ -8,6 +8,7 @@ Store Connect, so a language can set only what it needs.
   push  Update the App Store version being prepared (and the app's name and subtitle)
         to match the files. With --dry-run, only print what would change.
   pull  Write the current listing into the files, to start from what's live.
+  create  Create the next App Store version, --version, to prepare; nothing is submitted.
   submit  Submit the version being prepared for review: rename it to --version if
         it has another number, wait for that version's build to finish processing,
         attach it, and submit. With --dry-run, only print what it would do.
@@ -327,6 +328,40 @@ def push(token: str, app_id: str, metadata_dir: Path, version_string: str | None
         print("Dry run: nothing was changed.")
 
 
+def create(token: str, app_id: str, version_string: str, dry_run: bool) -> None:
+    """Creates the next version, released the way the newest one is. App Store Connect
+    carries over its listing and screenshots. Does nothing if it's already being prepared."""
+    query = urllib.parse.urlencode({"filter[platform]": "IOS", "limit": 50})
+    versions = request_json(f"{APP_STORE_CONNECT_BASE}/apps/{app_id}/appStoreVersions?{query}", token=token)["data"]
+    for version in versions:
+        if version_state(version) in EDITABLE_VERSION_STATES:
+            current = version["attributes"]["versionString"]
+            if current == version_string:
+                print(f"App Store version {current} is already being prepared.")
+                return
+            raise SystemExit(f"Version {current} is already being prepared; submit can rename it to {version_string}.")
+    newest = versions[0] if versions else None
+    if newest:
+        print(f"Newest App Store version: {newest['attributes']['versionString']} ({version_state(newest)})")
+    attributes = {"platform": "IOS", "versionString": version_string}
+    # A scheduled date can't carry over, so only these two ways of releasing do.
+    release_type = (newest or {}).get("attributes", {}).get("releaseType")
+    if release_type in ("MANUAL", "AFTER_APPROVAL"):
+        attributes["releaseType"] = release_type
+    print(f"Create version {version_string} (release: {attributes.get('releaseType', 'default')})")
+    if dry_run:
+        print("Dry run: nothing was changed.")
+        return
+    created = request_json(
+        f"{APP_STORE_CONNECT_BASE}/appStoreVersions", token=token, method="POST",
+        payload={"data": {
+            "type": "appStoreVersions", "attributes": attributes,
+            "relationships": {"app": {"data": {"type": "apps", "id": app_id}}},
+        }},
+    )["data"]
+    print(f"Created App Store version {created['attributes']['versionString']} ({version_state(created)})")
+
+
 def newest_valid_build(token: str, app_id: str, version_string: str) -> dict | None:
     """The newest processed, unexpired build of a version (its CFBundleShortVersionString)."""
     query = urllib.parse.urlencode({
@@ -446,11 +481,11 @@ def pull(token: str, app_id: str, metadata_dir: Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("mode", choices=["push", "pull", "submit"])
+    parser.add_argument("mode", choices=["push", "pull", "create", "submit"])
     parser.add_argument("--metadata-dir", type=Path, default=Path("AppStoreMetadata"))
-    parser.add_argument("--version", help="push: the App Store version to update; defaults to the one being prepared. submit: the version number to submit (required).")
+    parser.add_argument("--version", help="push: the App Store version to update; defaults to the one being prepared. create and submit: the version number (required).")
     parser.add_argument("--wait-minutes", type=int, default=40, help="submit: how long to wait for the build to finish processing.")
-    parser.add_argument("--dry-run", action="store_true", help="Show what push would change without changing it.")
+    parser.add_argument("--dry-run", action="store_true", help="push, create, and submit: show what would change without changing it.")
     parser.add_argument("--validate-only", action="store_true", help="Check the files' lengths and URLs, offline.")
     arguments = parser.parse_args(argv)
 
@@ -476,9 +511,11 @@ def main(argv: list[str] | None = None) -> int:
 
     token = new_token()
     app_id = find_app_id(token, require("BUNDLE_ID"))
-    if arguments.mode == "submit":
-        if not re.fullmatch(r"\d+\.\d+\.\d+", arguments.version or ""):
-            raise SystemExit("submit needs --version, like 0.5.7")
+    if arguments.mode in ("create", "submit") and not re.fullmatch(r"\d+\.\d+\.\d+", arguments.version or ""):
+        raise SystemExit(f"{arguments.mode} needs --version, like 0.5.7")
+    if arguments.mode == "create":
+        create(token, app_id, arguments.version, arguments.dry_run)
+    elif arguments.mode == "submit":
         submit(new_token, app_id, arguments.version, arguments.dry_run, arguments.wait_minutes)
     elif arguments.mode == "pull":
         pull(token, app_id, arguments.metadata_dir)
