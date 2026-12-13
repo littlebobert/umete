@@ -1,2 +1,4 @@
-Free AI matching is more reliable at busy times. Open Umete once, and your iPhone or iPad gets a higher daily limit of its own.
-If you also use Umete for Mac with iCloud sync on, your Mac shares that limit.
+Umete now fills more of each form:
+• Gender questions that use Male and Female buttons.
+• Billing address fields that sit beside card details. Card details themselves are still never filled.
+• Dates of birth in a single box, with the whole date in the order the page expects.
