@@ -10,7 +10,7 @@ Umete is a private Safari form filler for iPhone, iPad, and Mac. Complete a form
 
 ## What it does
 
-- Fills text fields, text areas, selects, checkboxes, and radio buttons.
+- Fills text fields, text areas, selects, checkboxes, and radio buttons, and presses Male/Female-style gender buttons.
 - Stores structured addresses and contacts, such as doctors and emergency contacts, and fills each part into the matching fields.
 - Matches fields locally using labels, names, placeholders, and `autocomplete` hints.
 - Skips ambiguous and sensitive fields, including passwords and payment details.

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gender buttons and their look-alikes</title>
+</head>
+<body>
+<form id="form">
+  <label>First name <input id="firstName"></label>
+  <!-- Should be answered. -->
+  <div data-group id="plain"><p>Sex</p><button type="button">Male</button><button type="button">Female</button></div>
+  <fieldset data-group id="letters"><legend>Gender</legend><button type="button" aria-pressed="false">M</button><button type="button" aria-pressed="false">F</button><button type="button" aria-pressed="false">X</button></fieldset>
+  <div data-group id="japanese"><p>性別</p><div role="radiogroup"><div role="radio" tabindex="0" aria-checked="false">男性</div><div role="radio" tabindex="0" aria-checked="false">女性</div></div></div>
+  <div data-group id="already"><p>Gender</p><button type="button" aria-pressed="false">Male</button><button type="button" aria-pressed="true">Female</button></div>
+  <!-- Should be left alone. -->
+  <div data-group id="weekdays"><button type="button" aria-pressed="false">M</button><button type="button" aria-pressed="false">F</button></div>
+  <div data-group id="shop"><p>Browse our styles</p><button type="button">Male</button><button type="button">Female</button></div>
+  <div data-group id="voice"><p>Gender of voice</p><button type="button">Male voice</button><button type="button">Female voice</button></div>
+  <div data-group id="submits"><p>Gender</p><button>Male</button><button>Female</button></div>
+</form>
+<p id="clicks"></p>
+<script>
+  const clicks = [];
+  document.getElementById("form").addEventListener("submit", (event) => event.preventDefault());
+  for (const button of document.querySelectorAll("button, [role='radio']")) {
+    button.addEventListener("click", () => {
+      const attribute = button.hasAttribute("aria-checked") ? "aria-checked" : "aria-pressed";
+      if (button.hasAttribute(attribute)) button.setAttribute(attribute, String(button.getAttribute(attribute) !== "true"));
+      clicks.push(`${button.closest("[data-group]").id}:${button.textContent}`);
+      document.getElementById("clicks").textContent = clicks.join(" ");
+    });
+  }
+</script>
+</body>
+</html>

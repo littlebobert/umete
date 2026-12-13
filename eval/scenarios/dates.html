@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en-US">
+<head><meta charset="utf-8"><title>Ways of asking for a date of birth</title></head>
+<body>
+<label>Date of birth * <input id="placeholder" placeholder="MM/DD/YYYY"></label>
+<label>Date of birth (DD/MM/YYYY) <input id="label"></label>
+<label>Date of birth <input id="iso" placeholder="YYYY-MM-DD"></label>
+<label>Date of birth <input id="none"></label>
+<div lang="en-GB"><label>Date of birth <input id="british"></label></div>
+<label>Date of birth <input id="native" type="date"></label>
+<!-- Three boxes that share one label, told apart by name or size. -->
+<fieldset>
+  <legend>Date of birth</legend>
+  <input id="m" name="birth_month" aria-label="Date of birth MM/DD/YYYY" maxlength="2">
+  <input id="d" name="birth_day_part[day]" aria-label="Date of birth MM/DD/YYYY" maxlength="2">
+  <input id="y" name="birth_year" aria-label="Date of birth MM/DD/YYYY" maxlength="4">
+</fieldset>
+</body>
+</html>

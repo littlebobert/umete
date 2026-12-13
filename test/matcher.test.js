@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { addressFieldPart, addressValue, answerType, bestMatch, compatible, contactFieldInfo, contactParts, contactValue, genderValue, looksGenerated, mergeEntries, nameFieldPart, normalize, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex } = require("../Extension/lib/matcher.js");
+const { addressFieldPart, addressValue, answerType, bestMatch, compatible, contactFieldInfo, contactParts, contactValue, genderValue, isSensitiveField, looksGenerated, mergeEntries, nameFieldPart, normalize, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex } = require("../Extension/lib/matcher.js");
 
 const entry = (overrides = {}) => ({
   accessibleDescription: "",
@@ -1172,4 +1172,35 @@ test("reads gender answers and choices in any wording as one letter", () => {
   }
   assert.equal(genderValue("Self-describe"), "self describe");
   assert.equal(genderValue("Notary"), "notary");
+});
+
+test("card details and secrets are left alone, but a card's billing address is not", () => {
+  const sensitive = (field) => isSensitiveField({ kind: "text", ...field });
+  for (const field of [
+    { label: "Postal code *", name: "cardPostalCode" },
+    { label: "Postal code *", group: "Credit Card or Debit" },
+    { label: "Cardholder ZIP code" },
+    { label: "", name: "creditCard.postalCode" },
+    { label: "City", name: "card_city" },
+    { label: "State", group: "Credit card", kind: "select" },
+    { label: "Billing address", name: "cardStreetAddress" },
+    { label: "Email", name: "email" }
+  ]) assert.equal(sensitive(field), false, JSON.stringify(field));
+  for (const field of [
+    { label: "Card number", name: "cardNumber" },
+    { label: "Card number", group: "Card and billing address" },
+    { label: "Number", group: "Credit card" },
+    { label: "Name on card" },
+    { label: "Cardholder name" },
+    { label: "Expiration month", group: "Credit Card", kind: "select" },
+    { label: "Card type", kind: "select" },
+    { label: "Security code", group: "Billing address" },
+    { label: "CVV" },
+    { label: "CVV or postal code" },
+    { label: "Postal code", name: "cardNumber" },
+    { label: "Postal code", group: "Password" },
+    { label: "Social Security number" },
+    { label: "Use my card's billing address", kind: "checkbox" },
+    { label: "Phone", group: "Credit card" }
+  ]) assert.equal(sensitive(field), true, JSON.stringify(field));
 });

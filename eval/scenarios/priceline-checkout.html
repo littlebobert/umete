@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Priceline checkout (imitation)</title>
+<!-- Imitates the checkout Priceline showed on 2026-12-12: Gender is two toggle
+     buttons with no input behind them, and the billing fields sit in the card
+     section. The labels, the toggles, and the section's title are as seen; the
+     billing fields, their names, the group, and the date's hint are guesses. -->
+</head>
+<body>
+<form id="checkout">
+  <section>
+    <h2>Flight Passenger 1</h2>
+    <label>First name * <input id="firstName"></label>
+    <label>Middle name <input id="middleName"></label>
+    <label>Last name * <input id="lastName"></label>
+    <label>Optional <select id="suffix" aria-label="Flight Passenger 1's suffix"><option>Suffix</option><option>Jr</option><option>Sr</option></select></label>
+    <label>Date of birth * <input id="dob" placeholder="MM/DD/YYYY"></label>
+    <div>
+      <div>Gender <button type="button" aria-label="Gender information" aria-haspopup="dialog">?</button></div>
+      <div id="gender">
+        <div><button type="button" aria-pressed="false">Male</button></div>
+        <div><button type="button" aria-pressed="false">Female</button></div>
+      </div>
+    </div>
+    <button type="button">Known traveler &amp; frequent flyer number</button>
+  </section>
+  <section>
+    <h2>Payment Method</h2>
+    <div role="group" aria-label="Credit Card or Debit">
+      <label>Name on card * <input id="cardName" name="cardHolderName"></label>
+      <label>Card number * <input id="cardNumber" name="cardNumber" inputmode="numeric"></label>
+      <label>Expiration month * <select id="cardMonth" aria-label="expiration month"><option value="">Choose</option><option value="07">07</option></select></label>
+      <label>Expiration year * <select id="cardYear" aria-label="expiration year"><option value="">Choose</option><option value="2031">2031</option></select></label>
+      <label>Security code * <input id="cardCode" name="cardSecurityCode"></label>
+      <label>Billing address * <input id="cardStreet" name="cardStreetAddress"></label>
+      <label>City * <input id="cardCity" name="cardCity"></label>
+      <label>Postal code * <input id="cardPostalCode" name="cardPostalCode"></label>
+    </div>
+  </section>
+  <button>Book now</button>
+</form>
+<p id="submitted">no</p>
+<script>
+  // Like a framework, shows the choice a moment after the click; a second click clears it.
+  const toggles = [...document.querySelectorAll("#gender button")];
+  for (const toggle of toggles) {
+    toggle.addEventListener("click", () => setTimeout(() => {
+      const on = toggle.getAttribute("aria-pressed") !== "true";
+      toggles.forEach((other) => other.setAttribute("aria-pressed", String(on && other === toggle)));
+    }, 30));
+  }
+  document.getElementById("checkout").addEventListener("submit", (event) => {
+    event.preventDefault();
+    document.getElementById("submitted").textContent = "yes";
+  });
+</script>
+</body>
+</html>

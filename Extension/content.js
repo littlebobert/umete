@@ -8,7 +8,6 @@
 
   const api = browser;
   const BLOCKED_TYPES = new Set(["button", "file", "hidden", "image", "password", "reset", "submit"]);
-  const SENSITIVE_HINT = /\b(card(?:holder)?|credit card|cvc|cvv|password|passcode|security code|secret|social security|ssn|token)\b/i;
   const HEADING_SELECTOR = "h1, h2, h3, h4, h5, h6, [role='heading']";
   const MAX_CONTEXT_LENGTH = 160;
   const FORM_CONTROL_SELECTOR = "input, select, textarea, [role='combobox']";
@@ -23,7 +22,7 @@
   }
 
   const { deepQuerySelectorAll, isUserVisible } = UmeDOM;
-  const { formatDateParts, parseDateParts } = UmeDate;
+  const { dateOrder, describesWholeDate, formatDateParts, parseDateParts } = UmeDate;
   const { callingCodeFromOption, countryCodeDigits, digitsOnly, resolveCountryCode, valueForField: phoneValueForField } = UmePhone;
 
   function elementById(element, id) {
@@ -408,14 +407,18 @@
     if (!(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement || isCustomCombobox(element))) return false;
     if (element.getAttribute("aria-disabled") === "true") return false;
     const type = controlType(element);
-    const hints = [element.name, element.id, element.autocomplete, element.placeholder, labelFor(element), groupFor(element)]
-      .filter(Boolean)
-      .join(" ")
-      .replace(/([a-z])([A-Z])/g, "$1 $2")
-      .replace(/[_-]+/g, " ");
+    const sensitive = UmeMatcher.isSensitiveField({
+      name: element.name,
+      id: element.id,
+      autocomplete: element.autocomplete,
+      placeholder: element.placeholder,
+      label: labelFor(element),
+      group: groupFor(element),
+      kind: kindOf(element)
+    });
     // Hidden fields are skipped: pages often keep alternate inputs (for example
     // office and home phone numbers behind tabs) that must stay empty.
-    return !element.disabled && !element.readOnly && !BLOCKED_TYPES.has(type) && !SENSITIVE_HINT.test(hints)
+    return !element.disabled && !element.readOnly && !BLOCKED_TYPES.has(type) && !sensitive
       && isUserVisible(element);
   }
 
@@ -807,11 +810,117 @@
       return /(?:^| )male(?: |$)/.test(context) && /(?:^| )female(?: |$)/.test(context);
     });
     if (!match) return false;
+    // Clicking a toggle that's already on would turn it off.
+    if (choiceState(match) === "true") return true;
     match.click();
-    return match.getAttribute("aria-checked") !== "false" && match.getAttribute("aria-pressed") !== "false";
+    return choiceState(match) !== "false";
+  }
+
+  // "true" or "false" for a toggle or radio-like button, "" for a plain button.
+  function choiceState(button) {
+    return button.getAttribute("aria-pressed") || button.getAttribute("aria-checked") || "";
+  }
+
+  // Gender asked with buttons alone, such as Priceline's Male and Female
+  // toggles: no input, dropdown, or combobox for Fill to come across. Each group
+  // is the smallest box around one button per choice. A plain button that would
+  // submit its form is left alone.
+  function genderButtonGroups() {
+    const buttons = deepQuerySelectorAll("button, [role='button'], [role='radio']").filter((button) => {
+      if (button instanceof HTMLInputElement || isCustomCombobox(button) || button.disabled || button.getAttribute("aria-disabled") === "true") return false;
+      if (button.querySelector("input") || button.closest("label")?.querySelector("input")) return false;
+      if (!choiceState(button) && button.type === "submit" && button.form) return false;
+      return Boolean(buttonGender(button)) && isUserVisible(button);
+    });
+    const groups = [];
+    const grouped = new Set();
+    for (const button of buttons) {
+      if (grouped.has(button)) continue;
+      let box = composedParent(button);
+      let choices = [];
+      for (let depth = 0; box && box !== document.body && depth < 4; box = composedParent(box), depth += 1) {
+        choices = buttons.filter((candidate) => box.contains(candidate));
+        if (choices.length > 1) break;
+      }
+      const values = choices.map(buttonGender);
+      if (!box || !values.includes("m") || !values.includes("f") || new Set(values).size !== values.length) continue;
+      choices.forEach((choice) => grouped.add(choice));
+      if (buttonsAskGender(box, choices)) groups.push(choices);
+    }
+    return groups;
+  }
+
+  // The button's choice, when the choice is all it says ("Male", "Female (F)",
+  // "女性"), unlike "Shop Male" or "Female voice".
+  const GENDER_CHOICE_RE = /^(?:(?:gender|sex) )?(?:male|female|man|woman|m|f)(?: [mf])?(?: (?:gender|sex))?$/;
+  function buttonGender(button) {
+    const name = compactText(button.getAttribute("aria-label")) || textOf(button);
+    if (!name || name.length > SHORT_LABEL_MAX_LENGTH) return "";
+    const value = genderValue(name);
+    if (value === "x" || value === "u") return value;
+    return ["m", "f"].includes(value) && GENDER_CHOICE_RE.test(UmeMatcher.normalize(name)) ? value : "";
+  }
+
+  const ASKS_GENDER_RE = /(?:^| )(?:gender|sex)(?: |$)/;
+
+  // Whether the buttons are there to answer "Gender": their group is named that,
+  // or the nearest text around them says so. With no text at all, toggles that
+  // spell out "Male" and "Female" count, but not ones reading "M" and "F", which
+  // may be days of the week.
+  function buttonsAskGender(box, choices) {
+    const asks = (text) => ASKS_GENDER_RE.test(UmeMatcher.normalize(text));
+    if (asks(groupFor(choices[0]))) return true;
+    const spelledOut = choices.every((choice) => choiceState(choice) && UmeMatcher.normalize(textOf(choice)).length > 1);
+    for (let node = box, depth = 0; node && node !== document.body && depth < 3; node = composedParent(node), depth += 1) {
+      if (visibleFieldsIn(node)) break;
+      let text = textOf(node);
+      for (const choice of choices) text = text.replace(textOf(choice), " ");
+      if (compactText(text)) return asks(text);
+      const before = node.previousElementSibling;
+      // Another question's field or choices: its text isn't about these buttons.
+      if (before && (visibleFieldsIn(before) || before.matches("[aria-pressed], [aria-checked]") || before.querySelector("[aria-pressed], [aria-checked]"))) break;
+      if (before && textOf(before)) return asks(textOf(before));
+    }
+    return spelledOut;
+  }
+
+  // Presses the saved gender's button in each group, and reports how many took.
+  async function fillGenderButtons(savedEntries) {
+    const result = { filled: 0, failed: 0 };
+    const saved = UmeMatcher.bestMatch(savedEntries, { accessibleName: "Gender", label: "Gender", kind: "radio", inputType: "radio" });
+    const target = UmeMatcher.answerType(saved) === "gender" ? genderValue(saved.value) : "";
+    const groups = target ? genderButtonGroups() : [];
+    if (!groups.length) return result;
+    // Lets the page show any button that filling another field just pressed.
+    await pause(0);
+    for (const choices of groups) {
+      const match = choices.find((choice) => buttonGender(choice) === target);
+      if (!match?.isConnected) continue;
+      if (choiceState(match) !== "true") {
+        match.click();
+        // Pages often update the button a moment after the click.
+        for (let waited = 0; waited < 500 && match.isConnected && choiceState(match) === "false"; waited += 50) await pause(50);
+      }
+      if (match.isConnected && choiceState(match) === "false") result.failed += 1;
+      else result.filled += 1;
+    }
+    return result;
   }
 
   const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+  function dateHint(element) {
+    return [element.placeholder, labelFor(element), accessibleNameFor(element)].filter(Boolean).join(" ");
+  }
+
+  // One box whose hint shows the whole date ("MM/DD/YYYY"). Three boxes can share
+  // such a label, so a box sized or named for one part isn't whole.
+  function isWholeDateBox(element) {
+    if (isDropdown(element) || (element.maxLength > 0 && element.maxLength < 6) || !describesWholeDate(dateHint(element))) return false;
+    const machine = UmeMatcher.normalize([element.name, element.id].filter(Boolean).join(" ")).replace(/(?:^| )birth ?day(?= |$)/g, " ");
+    const named = [/(?:^| )(?:month|mm)(?: |$)/, /(?:^| )(?:day|dd)(?: |$)/, /(?:^| )(?:year|yyyy|yy)(?: |$)/].filter((part) => part.test(machine));
+    return named.length !== 1;
+  }
 
   function dateFieldPart(element) {
     const autocomplete = String(element.autocomplete || "");
@@ -823,6 +932,7 @@
     const machine = [element.name, element.id].filter(Boolean).join(" ").toLowerCase();
     const glued = machine.match(/(?:dob|birth|bday)[_-]?(month|day|year)/);
     if (glued) return glued[1];
+    if (isWholeDateBox(element)) return "";
     // "Birth day" is the whole date, not the day part, so drop that phrase first.
     const text = UmeMatcher.normalize([labelFor(element), element.name, element.id, element.placeholder].filter(Boolean).join(" "))
       .replace(/(?:^| )birth ?day(?= |$)/g, " ");
@@ -872,7 +982,7 @@
     const normalized = UmeMatcher.normalize([labelFor(element), accessibleNameFor(element), element.name, element.id, element.placeholder, element.autocomplete].filter(Boolean).join(" "));
     const isBirthDate = /(?:^| )(?:birth ?day|birth ?date|date of birth|dob)(?: |$)/.test(normalized) || element.autocomplete === "bday";
     if (!isBirthDate && !anyWholeDate) return false;
-    const value = formatDateParts(parts, [element.placeholder, labelFor(element), accessibleNameFor(element)].filter(Boolean).join(" "), element.type);
+    const value = formatDateParts(parts, dateHint(element), element.type, dateOrder(composedClosest(element, "[lang]")?.lang, navigator.language));
     setNativeValue(element, value);
     dispatchValueEvents(element);
     return String(element.value) === value;
@@ -1053,13 +1163,17 @@
     }
   }
 
-  // Fill, then the comboboxes it set aside, one at a time.
+  // Fill, then the comboboxes it set aside, one at a time, then gender buttons.
   async function fillAnswersAndOpenLists(savedEntries, diagnosticsEnabled = false) {
     const result = fillAnswers(savedEntries, diagnosticsEnabled);
     const counts = { filled: result.filled, unmatched: result.unmatched, matchedButNotApplied: result.matchedButNotApplied, skippedDuplicates: result.skippedDuplicates };
     for (const { element, match } of result.setAside) {
       recordApplied(element, await applyWithOptionsOpen(element, match.value, match), counts);
     }
+    const buttons = await fillGenderButtons(savedEntries);
+    counts.filled += buttons.filled;
+    counts.unmatched += buttons.failed;
+    counts.matchedButNotApplied += buttons.failed;
     const { setAside, ...rest } = result;
     return { ...rest, ...counts, openedLists: setAside.length };
   }

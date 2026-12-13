@@ -195,6 +195,25 @@
     ].filter(Boolean).join(" "));
   }
 
+  // Words that mark a field as a card detail or a secret, which Umete never reads or fills.
+  const SENSITIVE_RE = /\b(card(?:holder)?|credit card|cvc|cvv|password|passcode|security code|secret|social security|ssn|token)\b/i;
+  const SECRET_RE = /\b(?:cvc|cvv|csc|password|passcode|security code|secret|social security|ssn|token)\b/i;
+  const CARD_DETAIL_RE = /\b(?:card ?(?:number|num|no|type|brand|exp\w*|verification|security|code|pin)|name on (?:the )?card|card ?holder(?:s|'s)? name|cc)\b/i;
+
+  // Whether to leave a field alone. A payment form names its billing address
+  // after the card too ("cardPostalCode", or a "Postal code" box in a "Credit
+  // Card or Debit" group), so a field whose own words ask for part of an address
+  // is let through. Its group and heading don't count as its own words.
+  function isSensitiveField(field) {
+    const words = (values) => values.filter(Boolean).join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_.-]+/g, " ");
+    const own = words([field?.name, field?.id, field?.autocomplete, field?.placeholder, field?.label]);
+    const all = `${own} ${words([field?.group])}`;
+    if (!SENSITIVE_RE.test(all)) return false;
+    if (SECRET_RE.test(all) || CARD_DETAIL_RE.test(own) || !["text", "select"].includes(field?.kind)) return true;
+    const { name, id, autocomplete, placeholder, label, kind } = field;
+    return !addressFieldPart({ name, id, autocomplete, placeholder, label, accessibleName: label, kind });
+  }
+
   function addressFieldPart(entry) {
     const autocomplete = String(entry?.autocomplete || "").toLowerCase().split(/\s+/);
     if (autocomplete.includes("tel-country-code")) return "";
@@ -1271,5 +1290,5 @@
     return { answers: mergeEntries(result, loose), structured };
   }
 
-  return { addressFieldPart, addressValue, answerType, bestMatch, composedFullName, compatible, contactCategory, contactFieldInfo, contactParts, contactValue, genderValue, looksGenerated, mergeEntries, nameFieldPart, normalize, overlap, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex };
+  return { addressFieldPart, addressValue, answerType, bestMatch, composedFullName, compatible, contactCategory, contactFieldInfo, contactParts, contactValue, genderValue, isSensitiveField, looksGenerated, mergeEntries, nameFieldPart, normalize, overlap, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex };
 });
