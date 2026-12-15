@@ -1273,11 +1273,21 @@ final class GeneralSettingsViewController: NSViewController {
     }
 }
 
+/// A tinted, rounded box that sets a suggestion apart from a pane's captions.
+private final class CalloutView: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
+    }
+}
+
 final class AISettingsViewController: NSViewController, NSTextFieldDelegate {
     private let provider = NSPopUpButton()
     private let model = NSTextField()
     private let apiKey = NSSecureTextField()
     private let status = descriptionLabel("")
+    private let phoneNote = NSTextField(wrappingLabelWithString: String(localized: "Install Umete there and turn on Sync with iCloud in its settings. This Mac then shares a higher daily limit with that device. Both need iCloud Keychain turned on.", comment: "Follows the heading that asks whether the person has an iPhone or iPad. Sync with iCloud is the name of a switch in the iPhone app's settings; use the same translation"))
+    private let phoneSection = CalloutView()
     private let debugLogging = NSButton(checkboxWithTitle: String(localized: "Enable logging for bug reports"), target: nil, action: nil)
     private let debugNote = descriptionLabel(String(localized: "Your logs are never sent automatically. Open Debug Logs… in the Safari extension to review or email them.", comment: "Open Debug Logs… is a command name in the Umete Safari extension; use the same translation"))
     private let hideSensitive = NSButton(checkboxWithTitle: String(localized: "Hide potentially sensitive info in AI debug logs"), target: nil, action: nil)
@@ -1318,6 +1328,25 @@ final class AISettingsViewController: NSViewController, NSTextFieldDelegate {
         buttons.alignment = .centerY
         buttons.distribution = .gravityAreas
 
+        let getPhoneApp = NSButton(title: String(localized: "Get Umete for iPhone and iPad…"), target: self, action: #selector(openPhoneAppStore))
+        getPhoneApp.bezelStyle = .rounded
+        getPhoneApp.bezelColor = .controlAccentColor
+        let phoneTitle = NSTextField(wrappingLabelWithString: String(localized: "Have an iPhone or iPad? Get a higher daily limit."))
+        phoneTitle.font = .systemFont(ofSize: 13, weight: .semibold)
+        phoneNote.font = .systemFont(ofSize: 12)
+        let phoneText = NSStackView(views: [phoneTitle, phoneNote, getPhoneApp])
+        phoneText.orientation = .vertical
+        phoneText.alignment = .leading
+        phoneText.spacing = 5
+        phoneText.setCustomSpacing(10, after: phoneNote)
+        let phoneIcon = NSImageView(image: symbol("iphone", fallback: "iPhone")?.withSymbolConfiguration(.init(pointSize: 30, weight: .regular)) ?? NSImage())
+        phoneIcon.contentTintColor = .controlAccentColor
+        phoneIcon.setContentHuggingPriority(.required, for: .horizontal)
+        for view in [phoneIcon, phoneText] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            phoneSection.addSubview(view)
+        }
+
         debugLogging.target = self
         debugLogging.action = #selector(debugLoggingChanged)
         hideSensitive.target = self
@@ -1335,6 +1364,7 @@ final class AISettingsViewController: NSViewController, NSTextFieldDelegate {
 
         let stack = paneStack(title: String(localized: "AI Provider", comment: "Settings tab name"), description: String(localized: "Used only when on-device matching cannot identify a field confidently."))
         stack.spacing = 18
+        stack.addArrangedSubview(phoneSection)
         stack.addArrangedSubview(form)
         stack.addArrangedSubview(status)
         stack.addArrangedSubview(buttons)
@@ -1345,11 +1375,45 @@ final class AISettingsViewController: NSViewController, NSTextFieldDelegate {
             stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             stack.topAnchor.constraint(equalTo: view.topAnchor),
             status.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -60),
+            phoneSection.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -60),
+            phoneIcon.leadingAnchor.constraint(equalTo: phoneSection.leadingAnchor, constant: 16),
+            phoneIcon.topAnchor.constraint(equalTo: phoneSection.topAnchor, constant: 14),
+            phoneText.leadingAnchor.constraint(equalTo: phoneIcon.trailingAnchor, constant: 14),
+            phoneText.trailingAnchor.constraint(equalTo: phoneSection.trailingAnchor, constant: -16),
+            phoneText.topAnchor.constraint(equalTo: phoneSection.topAnchor, constant: 14),
+            phoneText.bottomAnchor.constraint(equalTo: phoneSection.bottomAnchor, constant: -14),
+            phoneTitle.widthAnchor.constraint(equalTo: phoneText.widthAnchor),
+            phoneNote.widthAnchor.constraint(equalTo: phoneText.widthAnchor),
             buttons.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -60),
             debugSection.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -60),
             debugNote.widthAnchor.constraint(equalTo: debugSection.widthAnchor)
         ])
         loadSettings()
+    }
+
+    override func viewWillAppear() {
+        super.viewWillAppear()
+        // The iPhone's token can arrive through iCloud Keychain at any time.
+        if !SafariWebExtensionHandlerProviders.requiresKey(selectedProvider) { status.stringValue = freeStatus }
+        updatePhoneSection()
+    }
+
+    /// Whether this Mac holds a token an iPhone or iPad shared, which gives the free service's higher limit.
+    private var sharesPhoneLimit: Bool { ServiceTokenStore.current != nil }
+
+    private var freeStatus: String {
+        sharesPhoneLimit
+            ? String(localized: "Free, with a higher daily limit that this Mac shares with your iPhone or iPad. No key needed.")
+            : String(localized: "Free, with a daily limit. No key needed.")
+    }
+
+    /// Suggests the iPhone app while the free service is selected and no iPhone has shared its limit.
+    private func updatePhoneSection() {
+        phoneSection.isHidden = SafariWebExtensionHandlerProviders.requiresKey(selectedProvider) || sharesPhoneLimit
+    }
+
+    @objc private func openPhoneAppStore() {
+        NSWorkspace.shared.open(URL(string: "https://apps.apple.com/app/umete/id6800449141")!)
     }
 
     private func loadSettings() {
@@ -1358,8 +1422,9 @@ final class AISettingsViewController: NSViewController, NSTextFieldDelegate {
         model.stringValue = settings?.model ?? defaultModel
         updateKeyFields(provider: selectedProvider, model: model, apiKey: apiKey)
         updateKeyRows()
+        updatePhoneSection()
         if !SafariWebExtensionHandlerProviders.requiresKey(selectedProvider) {
-            status.stringValue = String(localized: "Free, with a daily limit. No key needed.")
+            status.stringValue = freeStatus
         } else {
             status.stringValue = settings?.apiKey.isEmpty == false ? String(localized: "A key is saved in Apple Keychain.") : String(localized: "No key is saved.")
         }
@@ -1393,6 +1458,7 @@ final class AISettingsViewController: NSViewController, NSTextFieldDelegate {
         model.placeholderString = String(localized: "Provider model name")
         updateKeyFields(provider: selectedProvider, model: model, apiKey: apiKey)
         updateKeyRows()
+        updatePhoneSection()
         autosave()
     }
 
@@ -1406,7 +1472,7 @@ final class AISettingsViewController: NSViewController, NSTextFieldDelegate {
             let existingKey = SettingsStore.load()?.apiKey ?? ""
             do {
                 try SettingsStore.save(AISettings(provider: selectedProvider, model: "", apiKey: existingKey))
-                status.stringValue = String(localized: "Free, with a daily limit. No key needed.")
+                status.stringValue = freeStatus
             } catch {
                 status.stringValue = error.localizedDescription
             }
