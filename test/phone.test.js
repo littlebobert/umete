@@ -15,6 +15,34 @@ test("international phone values can provide a dialing code", () => {
   assert.equal(valueForField(phone, false), "9012345678");
 });
 
+test("a number saved in one piece is split at its calling code", () => {
+  // "+818012345678" once read as code 818, which cut the number to 12345678.
+  for (const [value, code, number] of [
+    ["+818012345678", "81", "8012345678"],
+    ["+8108012345678", "81", "8012345678"],
+    ["+14155550142", "1", "4155550142"],
+    ["+447911123456", "44", "7911123456"],
+    ["+35312345678", "353", "12345678"],
+    ["+1 (684) 555-0142", "1", "6845550142"],
+    ["+999 123456", "999", "123456"]
+  ]) {
+    assert.equal(valueForField({ value }, true), code, value);
+    assert.equal(valueForField({ value }, false), number, value);
+  }
+});
+
+test("the extension knows the same calling codes as the app", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const swift = fs.readFileSync(path.join(__dirname, "..", "Safari", "Ume", "Shared (App)", "Stores.swift"), "utf8");
+  const table = swift.slice(swift.indexOf("regionsByCode: [String: [String]] = ["), swift.indexOf("private static let codeByRegion"));
+  const codes = [...table.matchAll(/"(\d{1,3})": \[/g)].map((match) => match[1]);
+  assert.ok(codes.length > 200);
+  for (const code of codes) {
+    assert.equal(countryCodeDigits({ value: `+${code}5550142` }), code);
+  }
+});
+
 test("country code fields are not filled when no code was saved", () => {
   assert.equal(valueForField({ value: "09012345678" }, true), "");
 });
