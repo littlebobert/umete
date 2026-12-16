@@ -136,6 +136,21 @@
     });
   }
 
+  // With debug logging on, notes what the phone fields Fill wrote to hold a
+  // little later: a site can reformat the number, swap the field for a new
+  // one, or load its own number after Fill. Shapes only, never the number.
+  const PHONE_RECHECK_DELAY = 1500;
+  async function logPhoneFieldsLater(tabId, localResult, filledAt) {
+    if (!debugLoggingEnabled || !localResult?.phoneDiagnostics?.length) return;
+    try {
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, PHONE_RECHECK_DELAY - (Date.now() - filledAt))));
+      const state = await sendMessage(tabId, { type: "UME_PHONE_FIELDS" });
+      await appendDebug("PHONE FIELDS LATER", { afterMilliseconds: Date.now() - filledAt, fields: state?.fields || [] });
+    } catch (_error) {
+      // Diagnostics must never interrupt filling.
+    }
+  }
+
   function schemaForAI(source, identityKey, identityValue) {
     const result = { [identityKey]: identityValue };
     for (const key of AI_SCHEMA_KEYS) {
@@ -283,6 +298,7 @@
       if (!answers.length) throw new Error(t("errRememberFirst"));
 
       const localResult = await sendMessage(tab.id, { type: "UME_FILL", answers, diagnostics: debugLoggingEnabled });
+      const filledAt = Date.now();
       await appendDebug("LOCAL FILL RESPONSE", localResult || { response: null });
       locallyFilled = localResult?.filled || 0;
       const schemaResult = await sendMessage(tab.id, { type: "UME_SCHEMAS", answers });
@@ -296,6 +312,7 @@
         show(locallyFilled
           ? plural("filled", locallyFilled)
           : t("noMatchesFillOnce"));
+        await logPhoneFieldsLater(tab.id, localResult, filledAt);
         return;
       }
 
@@ -324,6 +341,7 @@
       show(total
         ? (aiFilled ? filledWithAI(total, aiFilled) : plural("filled", total))
         : t("noMatches"));
+      await logPhoneFieldsLater(tab.id, localResult, filledAt);
     } catch (error) {
       const message = error.message || t("errFill");
       await appendDebug("FILL ERROR", { message, stack: error.stack || null, locallyFilled });

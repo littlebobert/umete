@@ -1191,9 +1191,63 @@
     return { ...rest, ...counts, openedLists: setAside.length };
   }
 
+  // A value's shape for the debug log, never the value itself: every digit
+  // becomes # and every letter a, so "080-1234-5678" is logged as "###-####-####".
+  function valueShape(value) {
+    return String(value ?? "").replace(/\p{L}/gu, "a").replace(/\d/g, "#");
+  }
+
+  // How a field's digits compare with the number Fill wrote. A site that adds
+  // a leading zero or a country code still ends with it.
+  function digitsComparedWith(written, value) {
+    const digits = digitsOnly(value);
+    if (!written || !digits) return digits ? "different" : "empty";
+    if (digits === written) return "same";
+    return digits.endsWith(written) ? "ends with it" : "different";
+  }
+
+  // The phone number fields of the latest Fill with debug logging on, kept so
+  // the popup can ask what they hold a little later (phoneFieldsNow). The
+  // number written stays here and never goes into the log.
+  let phoneFieldsOfLastFill = [];
+
+  function phoneFieldDiagnostics(element, match, before, applied) {
+    const written = digitsOnly(phoneParts(match, element)?.[0]);
+    phoneFieldsOfLastFill.push({ element, written });
+    return {
+      field: element.name || element.id || "",
+      before: valueShape(before),
+      wrote: valueShape(written),
+      after: valueShape(element.value),
+      afterDigits: digitsComparedWith(written, element.value),
+      applied,
+      skipped: intentionallySkipped.has(element),
+      stillInPage: element.isConnected
+    };
+  }
+
+  // What those fields hold now. A site can swap a field for a new copy or load
+  // its own number after Fill, so this also reports the field of that name the
+  // page shows now.
+  function phoneFieldsNow() {
+    const shown = eligibleElements();
+    return phoneFieldsOfLastFill.map(({ element, written }) => {
+      const current = element.isConnected ? element : shown.find((candidate) => (element.name && candidate.name === element.name) || (element.id && candidate.id === element.id));
+      return {
+        field: element.name || element.id || "",
+        stillInPage: element.isConnected,
+        replacedByNewField: !element.isConnected && Boolean(current),
+        now: valueShape(current ? current.value : ""),
+        nowDigits: digitsComparedWith(written, current ? current.value : "")
+      };
+    });
+  }
+
   function fillAnswers(savedEntries, diagnosticsEnabled = false) {
     const elements = eligibleElements();
     const countryCodeDiagnostics = [];
+    const phoneDiagnostics = [];
+    if (diagnosticsEnabled) phoneFieldsOfLastFill = [];
     let filled = 0;
     let skippedDuplicates = 0;
     let unmatched = 0;
@@ -1233,7 +1287,10 @@
         continue;
       }
       const selectedBefore = isCallingCode ? optionLabelFor(element) : "";
+      const logsPhone = diagnosticsEnabled && !isCallingCode && !isDropdown(element) && UmeMatcher.answerType(match) === "phone";
+      const valueBefore = logsPhone ? element.value : "";
       const applied = applyValue(element, match.value, match);
+      if (logsPhone) phoneDiagnostics.push(phoneFieldDiagnostics(element, match, valueBefore, applied));
       if (isCallingCode && diagnosticsEnabled) {
         const targetCode = countryCodeDigits(match);
         countryCodeDiagnostics.push({
@@ -1260,7 +1317,7 @@
       unmatched,
       matchedButNotApplied,
       skippedDuplicates,
-      ...(diagnosticsEnabled ? { countryCodeDiagnostics } : {}),
+      ...(diagnosticsEnabled ? { countryCodeDiagnostics, phoneDiagnostics } : {}),
       eligibleFieldCount: elements.length,
       domControlCount: deepQuerySelectorAll(FORM_CONTROL_SELECTOR).length,
       frameURL: location.href
@@ -1307,6 +1364,7 @@
     if (message?.type === "UME_PING") sendResponse({ ready: true });
     if (message?.type === "UME_COLLECT") sendResponse({ answers: collectAnswers() });
     if (message?.type === "UME_SCHEMAS") sendResponse({ fields: unmatchedSchemas(message.answers || []) });
+    if (message?.type === "UME_PHONE_FIELDS") sendResponse({ fields: phoneFieldsNow() });
     // These may open comboboxes and wait for their lists, so they answer later.
     if (message?.type === "UME_FILL") {
       fillAnswersAndOpenLists(message.answers || [], Boolean(message.diagnostics)).then(sendResponse, () => sendResponse(undefined));

@@ -3,7 +3,7 @@
 // checked field by field. Unlike run.js, which scores the Chromium corpus with
 // page scripts off, these pages imitate one site's widgets closely.
 //
-// Usage: node scenarios.js [--only delta|american-booking|american|american-passport|priceline|gender-buttons|dates|country-codes|country-codes-canada]
+// Usage: node scenarios.js [--only delta|american-booking|american|american-passport|priceline|gender-buttons|dates|country-codes|country-codes-canada|phone-log]
 
 const path = require("node:path");
 const { webkit } = require("playwright");
@@ -210,6 +210,19 @@ const SCENARIOS = [
     }
   },
   {
+    // With debug logging on, Fill notes each phone field's shape before and
+    // after (digits as #, never the number), and again a little later: this
+    // page reformats the number, then swaps the field for one holding another.
+    name: "phone-log",
+    page: "scenarios/phone-log.html",
+    answers: [typed("Phone number", "+81 9012345678", "phone")],
+    expect: { "#phone": "1234-5678" },
+    phoneLog: {
+      afterFill: [{ field: "phoneNumber", before: "", wrote: "##########", after: "###-####-####", afterDigits: "ends with it", applied: false, skipped: false, stillInPage: true }],
+      later: [{ field: "phoneNumber", stillInPage: false, replacedByNewField: true, now: "####-####", nowDigits: "different" }]
+    }
+  },
+  {
     name: "country-codes-canada",
     page: "scenarios/country-codes.html",
     answers: [typed("Phone number", "+1 4165550100", "phone"), { ...ADDRESS, value: { ...ADDRESS.value, countryCode: "CA", countryName: "Canada" } }],
@@ -229,9 +242,17 @@ async function run(browser, scenario) {
   await injectUmete(page);
   let result;
   for (let fill = 0; fill < (scenario.fills || 1); fill += 1) {
-    result = await page.evaluate((answers) => globalThis.__umeEvalSend({ type: "UME_FILL", answers }), scenario.answers);
+    result = await page.evaluate(([answers, diagnostics]) => globalThis.__umeEvalSend({ type: "UME_FILL", answers, diagnostics }), [scenario.answers, Boolean(scenario.phoneLog)]);
   }
   const failures = [];
+  if (scenario.phoneLog) {
+    await page.waitForTimeout(300);
+    const later = (await page.evaluate(() => globalThis.__umeEvalSend({ type: "UME_PHONE_FIELDS" })))?.fields;
+    for (const [name, actual] of [["afterFill", result?.phoneDiagnostics], ["later", later]]) {
+      const wanted = scenario.phoneLog[name];
+      if (JSON.stringify(actual) !== JSON.stringify(wanted)) failures.push({ selector: `phone log (${name})`, wanted, actual: actual ?? null });
+    }
+  }
   for (const [selector, wanted] of Object.entries(scenario.expectText || {})) {
     const actual = await page.evaluate((target) => document.querySelector(target)?.textContent ?? null, selector);
     if (actual !== wanted) failures.push({ selector, wanted, actual });
@@ -275,7 +296,7 @@ async function main() {
   try {
     for (const scenario of SCENARIOS.filter((candidate) => !only || candidate.name === only)) {
       const { result, failures } = await run(browser, scenario);
-      const checks = Object.keys(scenario.expect).length + Object.keys(scenario.expectText || {}).length + (scenario.rememberedPhoneCode ? 1 : 0) + (scenario.rememberedPassport ? 2 : 0) + (scenario.noOpenLists ? 1 : 0);
+      const checks = Object.keys(scenario.expect).length + Object.keys(scenario.expectText || {}).length + (scenario.rememberedPhoneCode ? 1 : 0) + (scenario.rememberedPassport ? 2 : 0) + (scenario.noOpenLists ? 1 : 0) + (scenario.phoneLog ? 2 : 0);
       console.log(`${failures.length ? "FAIL" : "ok  "} ${scenario.name}: ${checks - failures.length}/${checks} fields right (filled ${result?.filled}, eligible ${result?.eligibleFieldCount})`);
       for (const failure of failures) console.log(`     ${failure.selector}: wanted ${JSON.stringify(failure.wanted)}, got ${JSON.stringify(failure.actual)}`);
       failed += failures.length ? 1 : 0;

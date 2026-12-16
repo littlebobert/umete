@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone field that reformats, then gets replaced</title>
+</head>
+<body>
+<!-- A phone field as a booking site's checkout treats it: the number is
+     reformatted as it goes in, and a moment later the site swaps the field
+     for a new copy holding the number from the person's account. Fill's
+     debug log has to show both, without the number itself. -->
+<form>
+  <label for="phone">Phone number</label>
+  <input id="phone" name="phoneNumber" type="text" autocomplete="tel-national">
+</form>
+<script>
+  const field = document.getElementById("phone");
+  field.addEventListener("input", () => {
+    const digits = field.value.replace(/\D/g, "");
+    field.value = `0${digits.slice(0, 2)}-${digits.slice(2, 6)}-${digits.slice(6)}`;
+    setTimeout(() => {
+      const copy = field.cloneNode();
+      copy.value = "1234-5678";
+      field.replaceWith(copy);
+    }, 100);
+  }, { once: true });
+</script>
+</body>
+</html>
