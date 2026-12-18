@@ -1,0 +1,24 @@
+{
+  "about": "Made-up people for label.js: the values one form might hold, each with the kind of information it is. Nobody here is real; emails use example domains and phone numbers are in ranges kept for fiction or are invented.",
+  "people": [
+    { "givenName": "Hana", "familyName": "Sato", "email": "hana.sato@example.com", "phone": "(415) 555-0142", "company": "Plum Labs" },
+    { "givenName": "Marcus", "familyName": "Oyelaran", "email": "m.oyelaran@example.org", "phone": "212-555-0187", "company": "Northgate Freight", "city": "Brooklyn", "stateOrProvince": "NY", "postalCode": "11201", "streetAddress": "48 Willow Street" },
+    { "fullName": "Priya Raman", "email": "priya_raman88@example.com", "phone": "+91 98200 55512", "city": "Chennai", "postalCode": "600017", "country": "India", "date": "1988-03-14" },
+    { "givenName": "太郎", "familyName": "山田", "email": "taro.yamada@example.jp", "phone": "090-5550-1234", "postalCode": "150-0001", "city": "渋谷区", "stateOrProvince": "東京都", "streetAddress": "神宮前1-2-3", "company": "株式会社うめ商事" },
+    { "givenName": "ユキ", "familyName": "タナカ", "fullName": "田中 由紀", "email": "yuki@example.co.jp", "phone": "03-5550-9876", "date": "1992/11/05" },
+    { "givenName": "민준", "familyName": "김", "email": "minjun.kim@example.kr", "phone": "010-5550-4821", "city": "서울특별시", "postalCode": "04524", "company": "한빛소프트웨어" },
+    { "givenName": "Lukas", "familyName": "Brandt", "email": "lukas.brandt@example.de", "phone": "+49 30 5550 7712", "streetAddress": "Lindenstraße 14", "postalCode": "10969", "city": "Berlin", "country": "Deutschland", "date": "14.07.1985" },
+    { "givenName": "María José", "familyName": "Fernández Ruiz", "email": "mjfernandez@example.es", "phone": "612 555 019", "city": "Sevilla", "stateOrProvince": "Andalucía", "postalCode": "41001", "country": "España" },
+    { "fullName": "Chloé Lefèvre", "email": "chloe.lefevre@example.fr", "phone": "06 55 50 12 34", "streetAddress": "12 rue des Lilas", "city": "Lyon", "postalCode": "69003", "country": "France", "company": "Atelier Lumen" },
+    { "givenName": "Oluwaseun", "familyName": "Adebayo", "email": "seun.a@example.ng", "phone": "0803 555 0144", "city": "Lagos", "country": "Nigeria", "company": "Adebayo & Sons Trading" },
+    { "givenName": "Siobhan", "familyName": "O'Connell", "email": "siobhan.oconnell@example.ie", "phone": "+353 86 555 0173", "streetAddress": "7 Harbour Row", "city": "Cork", "postalCode": "T12 X8PN", "country": "Ireland", "date": "03/09/1979" },
+    { "givenName": "Wei", "familyName": "Zhang", "fullName": "张伟", "email": "zhangwei@example.cn", "phone": "138 5550 2291", "city": "上海市", "postalCode": "200031", "country": "中国" },
+    { "givenName": "Jordan", "familyName": "Taylor", "email": "jt@example.net", "phone": "5035550166", "streetAddress": "2210 NE Alder Ct Apt 5", "city": "Portland", "stateOrProvince": "Oregon", "postalCode": "97232-1104", "country": "United States", "date": "April 2, 1994" },
+    { "givenName": "Ana", "familyName": "Souza", "email": "ana.souza@example.com.br", "phone": "(11) 95550-3344", "city": "São Paulo", "stateOrProvince": "SP", "postalCode": "01310-100", "country": "Brasil", "company": "Souza Arquitetura Ltda" },
+    { "fullName": "Dr. Amelia Hartwell", "email": "ahartwell@example.co.uk", "phone": "020 7946 0731", "streetAddress": "Flat 3, 19 Camden Mews", "city": "London", "postalCode": "NW1 9BX", "country": "United Kingdom", "company": "Hartwell Dental Practice" },
+    { "givenName": "Grace", "familyName": "Lee", "email": "glee1990@example.com", "phone": "647-555-0195", "city": "Toronto", "stateOrProvince": "Ontario", "postalCode": "M5V 2T6", "country": "Canada", "date": "1990-12-30" },
+    { "givenName": "Noor", "familyName": "Al-Hashimi", "email": "noor@example.ae", "phone": "+971 50 555 0128", "city": "Dubai", "country": "United Arab Emirates", "company": "Hashimi Logistics FZE" },
+    { "givenName": "Paris", "familyName": "Jackson-Wells", "email": "pjw@example.com", "phone": "404.555.0110", "city": "Georgia", "stateOrProvince": "GA", "postalCode": "30303", "company": "Austin Jordan Partners" }
+  ],
+  "other": ["Yes", "No preference", "2", "Window seat", "Vegetarian", "Mr.", "XL", "Prefer not to say", "Google", "Blue"]
+}

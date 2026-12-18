@@ -16,6 +16,33 @@ npm run eval      # writes reports/<time>-<variant>.md and .json
 
 `--ai dry` reports which fields local matching missed that Fill would ask the AI about, and how many requests that takes, without sending anything. `--ai openai` sends them to the OpenAI Decisions API with `OPENAI_API_KEY`, as **OpenAI Decisions (your key)** does: same questions, `gpt-6-luna` (or `--model`), the same 0.6 confidence cutoff, applied through `UME_APPLY_MAPPINGS`. [ai.js](ai.js) is a port of the app's Swift request code, so keep the two in step. A full run is about 530 requests across both variants.
 
+`--ai tinfoil` sends the same requests to [Tinfoil](https://tinfoil.sh)'s decision models with `TINFOIL_API_KEY` (`decision-large`, or `--model`). The eval asks Tinfoil directly with the key; an app would seal each request to the enclave instead.
+
+As in the app, a saved address is offered to the AI too, one choice per part, named only "City", "ZIP or postal code", and so on ([`addressParts`](../Extension/lib/matcher.js)), for the address fields local matching didn't recognize.
+
+Two options measure things the app doesn't do, to see whether they'd be worth doing:
+
+- `--values` puts each saved answer's value in its description. The app never sends values; this is for a provider that can't read them.
+- `--threshold 0.5` changes the probability a choice needs before it's applied (0.6 in the app). The cutoff was chosen for `gpt-6-luna`, and another model's probabilities may sit differently.
+
+`--variant opaque` is a made-up worst case for `--values`: the learned answers with their values kept and every label replaced by "Answer 1", "Answer 2"…, as if the remembered form named none of its fields. Local matching and a labels-only AI have nothing to go on there.
+
+`--variant relabeled` takes those unlabeled answers and names them again on the device, from their values alone, before filling: an experiment in rescuing a poorly labeled answer without its value leaving the device. `--labels patterns` names what a shape settles (an email address, a phone number, a date); `--labels apple` asks Apple's on-device model ([ondevice/label-answers.swift](ondevice/label-answers.swift), built on first use; needs a Mac with Apple Intelligence on); `--labels both`, the default, does patterns first and asks the model about the rest.
+
+```sh
+node run.js --variant relabeled --labels apple            # local matching only
+node label.js                                             # how well each way names made-up people's values
+```
+
+`label.js` scores the naming alone against [persona/label-cases.json](persona/label-cases.json): 18 made-up people in several languages, with values of known kinds. It is the better measure of the naming, since the forms' test person has only five loose answers.
+
+Replies are kept in `.cache/` (git-ignored; only the test person's data), so rerunning, or trying another `--threshold`, asks nothing. `node compare.js` prints the AI runs in `reports/` side by side, each with what local matching fills alone. Keys can live in the repository's `.env`:
+
+```bash
+node --env-file=../.env run.js --variant learned --ai tinfoil --values
+node compare.js
+```
+
 ### Scenarios
 
 `node scenarios.js` fills pages that imitate one site's widgets closely, with their own scripts running, using answers typed in Settings (a phone with its country code, a date of birth, a gender), and checks each field. [scenarios/delta-passenger.html](scenarios/delta-passenger.html) is Delta's passenger form, whose dropdowns are `<button role="combobox">` lists. [scenarios/aa-booking.html](scenarios/aa-booking.html) is the traveler form of American's booking flow, whose Gender, Title, and Loyalty program comboboxes show their options only once opened, in a list put at the end of the page; Gender must be filled and every list closed again. [scenarios/aa-passport.html](scenarios/aa-passport.html) is American's profile, whose dropdowns sit in `<adc-select>` shadow roots and are named only "month", "day", and "year", with a date of birth and a passport expiration date. It runs twice: with typed answers only, the expiration date must stay empty; with a saved passport too, its number, expiration date, and nationality fill, and the date of birth still goes only to its own dropdowns. Then Remember my answers on the filled page must give back one passport, new or updated in place. [scenarios/priceline-checkout.html](scenarios/priceline-checkout.html) imitates Priceline's checkout, where Gender is two toggle buttons and the billing address sits in the card section: the address fills, every card detail stays empty, and a second Fill doesn't turn the chosen button off. [scenarios/gender-buttons.html](scenarios/gender-buttons.html) has other gender buttons, and look-alikes that must not be clicked. [scenarios/dates.html](scenarios/dates.html) asks for a date of birth in one box with and without a format shown, on American and British pages, and in three boxes sharing a label. [scenarios/country-codes.html](scenarios/country-codes.html) has country code menus where several countries share +1, filled with an American and then a Canadian address: the address's country is picked, and one the site already chose stays. [scenarios/phone-log.html](scenarios/phone-log.html) has a phone field that reformats the number and is then swapped for a new copy holding another number, as a checkout can do once it loads an account: with debug logging on, Fill's log must show the field's shape before and after, and what the page shows a little later, with digits as `#` and never the number. It exits non-zero on any wrong field.

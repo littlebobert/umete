@@ -18,6 +18,14 @@
 //               (the address as Remember folds it from the form's fields)
 //   structured  name, email, phone, company learned; the address is a
 //               structured address answer, as entered in the app
+//   opaque      (only when asked for) as learned, but as if the form that was
+//               remembered named none of its fields: each answer keeps its
+//               value and is called "Answer 1", "Answer 2"… A made-up worst
+//               case, for seeing what an AI can do with values alone.
+//   relabeled   (only when asked for) the opaque answers, each named again on
+//               the device from its value: --labels patterns (an email, phone
+//               number, or date by its shape), apple (Apple's on-device model),
+//               or both (patterns, then the model for the rest). See label.js.
 //
 // AI matching (--ai), the step Fill runs after local matching for fields it
 // left unhandled (UME_SCHEMAS):
@@ -25,8 +33,16 @@
 //   dry      no requests; reports which missed fields the AI would be asked about
 //   openai   the OpenAI Decisions API with OPENAI_API_KEY, as "OpenAI Decisions
 //            (your key)" does; --model overrides the app's default
+//   tinfoil  Tinfoil's decision models with TINFOIL_API_KEY (decision-large,
+//            or --model); the same request
 //
-// Usage: node run.js [--corpus chromium|firefox|all] [--variant learned|structured|both] [--ai off|dry|openai] [--only 017] [--verbose]
+// Experiments, beyond what the app does (see ai.js):
+//   --values         put each saved answer's value in its description
+//   --threshold 0.6  the probability a choice needs to be applied
+// Replies are kept in .cache, so a rerun or another --threshold asks nothing.
+//
+// Usage: node run.js [--corpus chromium|firefox|all] [--variant learned|structured|both|opaque|relabeled --labels patterns|apple|both] [--ai off|dry|openai|tinfoil] [--model m] [--values] [--threshold 0.6] [--only 017] [--verbose]
+//        node compare.js    the AI runs in reports/ side by side
 
 const fs = require("node:fs");
 const path = require("node:path");
@@ -34,6 +50,7 @@ const { webkit } = require("playwright");
 const { expectations, matches } = require("./expect.js");
 const { parseExpected, mapRows } = require("./corpus.js");
 const ai = require("./ai.js");
+const { labelGroups, LABELS } = require("./label.js");
 const { injectUmete } = require("./inject.js");
 const { rememberAnswers } = require("../Extension/lib/matcher.js");
 
@@ -66,7 +83,7 @@ const RULES = expectations(PERSONA);
 const PAGE_TIMEOUT_MS = 15_000;
 
 function parseArgs(argv) {
-  const args = { corpus: "all", variant: "both", only: null, verbose: false, ai: "off", model: "" };
+  const args = { corpus: "all", variant: "both", only: null, verbose: false, ai: "off", model: "", values: false, threshold: ai.MINIMUM_PROBABILITY, labels: "both" };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--corpus") args.corpus = argv[++i];
     else if (argv[i] === "--variant") args.variant = argv[++i];
@@ -74,12 +91,19 @@ function parseArgs(argv) {
     else if (argv[i] === "--verbose") args.verbose = true;
     else if (argv[i] === "--ai") args.ai = argv[++i];
     else if (argv[i] === "--model") args.model = argv[++i];
+    else if (argv[i] === "--values") args.values = true;
+    else if (argv[i] === "--labels") args.labels = argv[++i];
+    else if (argv[i] === "--threshold") args.threshold = Number(argv[++i]);
     else throw new Error(`Unknown argument ${argv[i]}`);
   }
   if (!["chromium", "firefox", "all"].includes(args.corpus)) throw new Error("--corpus is chromium, firefox, or all");
-  if (!["learned", "structured", "both"].includes(args.variant)) throw new Error("--variant is learned, structured, or both");
-  if (!["off", "dry", "openai"].includes(args.ai)) throw new Error("--ai is off, dry, or openai");
-  if (args.ai === "openai" && !process.env.OPENAI_API_KEY) throw new Error("--ai openai needs OPENAI_API_KEY in the environment.");
+  if (!["learned", "structured", "both", "opaque", "relabeled"].includes(args.variant)) throw new Error("--variant is learned, structured, both, opaque, or relabeled");
+  if (!["patterns", "apple", "both"].includes(args.labels)) throw new Error("--labels is patterns, apple, or both");
+  if (!["off", "dry", "openai", "tinfoil"].includes(args.ai)) throw new Error("--ai is off, dry, openai, or tinfoil");
+  if (!(args.threshold > 0 && args.threshold <= 1)) throw new Error("--threshold is a probability above 0, up to 1");
+  const provider = ai.PROVIDERS[args.ai];
+  if (provider && !process.env[provider.key]) throw new Error(`--ai ${args.ai} needs ${provider.key} in the environment.`);
+  if (provider) args.model ||= provider.model;
   return args;
 }
 
@@ -111,7 +135,7 @@ function snapshotControls() {
   });
 }
 
-async function remember(browser, variant) {
+async function remember(browser, variant, labels) {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto(`file://${path.join(__dirname, "persona", "learn-full.html")}`);
@@ -121,6 +145,30 @@ async function remember(browser, variant) {
   await context.close();
   // As the popup does: the form's address becomes one structured answer.
   const { answers } = rememberAnswers([], collected);
+  if (variant === "opaque" || variant === "relabeled") {
+    let number = 0;
+    const opaque = answers.map((answer) => {
+      if (answer.answerType === "address") return answer;
+      number += 1;
+      const name = `Answer ${number}`;
+      return {
+        answerID: answer.answerID, accessibleName: name, label: name, accessibleDescription: "", autocomplete: "", form: "",
+        group: "", id: "", inputType: "text", kind: answer.kind, name: "", placeholder: "", section: "", tableHeaders: [],
+        value: answer.value
+      };
+    });
+    if (variant === "opaque") return opaque;
+    // Named again from their values alone, all the form's values together.
+    const loose = opaque.filter((answer) => answer.answerType !== "address");
+    const [kinds] = labelGroups([loose.map((answer) => String(answer.value))], labels);
+    loose.forEach((answer, index) => {
+      const named = LABELS[kinds[index].kind];
+      if (!named) return;
+      Object.assign(answer, { accessibleName: named.label, label: named.label }, named.inputType ? { inputType: named.inputType } : {}, named.answerType ? { answerType: named.answerType } : {});
+    });
+    console.log(`  named ${labels === "both" ? "by patterns, then Apple's model" : labels === "apple" ? "by Apple's model" : "by patterns"}: ${loose.map((answer) => `${JSON.stringify(answer.value)} → ${answer.label}`).join(", ")}`);
+    return opaque;
+  }
   if (variant === "structured") {
     const { houseNumber, streetName, administrativeAreaName, ...value } = PERSONA.address;
     answers.push({
@@ -150,15 +198,20 @@ function schemaControls(schemas, controls) {
 }
 
 async function askAI(answers, schemas, args) {
-  const { requests, values } = ai.buildRequests(answers, schemas);
-  const mappings = [];
-  const decisions = [];
-  for (const body of requests) {
-    const result = await ai.ask("openai", body, { apiKey: process.env.OPENAI_API_KEY, model: args.model });
-    mappings.push(...result.mappings);
-    decisions.push(...result.decisions);
-  }
-  return { mappings, decisions, values, requests: requests.length };
+  const { requests, values } = ai.buildRequests(answers, schemas, args);
+  const apiKey = process.env[ai.PROVIDERS[args.ai].key];
+  // A form's requests go out together, as nothing in one depends on another.
+  const results = await Promise.all(requests.map((body) => ai.ask(args.ai, body, { apiKey, model: args.model, threshold: args.threshold })));
+  return {
+    mappings: results.flatMap((result) => result.mappings),
+    decisions: results.flatMap((result) => result.decisions),
+    refusals: results.reduce((sum, result) => sum + result.refusals, 0),
+    // How long each fresh request took; ones answered from .cache don't count.
+    latencies: results.filter((result) => !result.cached).map((result) => result.milliseconds),
+    characters: requests.reduce((sum, body) => sum + JSON.stringify(body).length, 0),
+    values,
+    requests: requests.length
+  };
 }
 
 async function fillForm(browser, htmlPath, answers, args) {
@@ -176,15 +229,15 @@ async function fillForm(browser, htmlPath, answers, args) {
     if (args.ai === "off") return { before, after: local, local, result };
     const { fields: schemas = [] } = await page.evaluate((saved) => globalThis.__umeEvalSend({ type: "UME_SCHEMAS", answers: saved }), answers) || {};
     const asked = schemaControls(schemas, before);
-    const aiInfo = { asked: [...asked.values()], requests: 0, characters: 0, decisions: {} };
+    const aiInfo = { asked: [...asked.values()], requests: 0, characters: 0, decisions: {}, refusals: 0, latencies: [] };
     if (args.ai === "dry" && schemas.length) {
-      const { requests } = ai.buildRequests(answers, schemas);
+      const { requests } = ai.buildRequests(answers, schemas, args);
       aiInfo.requests = requests.length;
       aiInfo.characters = requests.reduce((sum, body) => sum + JSON.stringify(body).length, 0);
     }
-    if (args.ai === "openai" && schemas.length) {
-      const { mappings, decisions, values, requests } = await askAI(answers, schemas, args);
-      aiInfo.requests = requests;
+    if (ai.PROVIDERS[args.ai] && schemas.length) {
+      const { mappings, decisions, values, requests, refusals, latencies, characters } = await askAI(answers, schemas, args);
+      Object.assign(aiInfo, { requests, refusals, latencies, characters });
       for (const decision of decisions) {
         const index = asked.get(decision.field);
         if (index !== undefined) aiInfo.decisions[index] = decision;
@@ -284,7 +337,36 @@ function aiSummary(forms) {
   const changedBy = (from, to) => fields.filter((field) => field.localOutcome === from && field.outcome === to).length;
   const requests = forms.reduce((sum, form) => sum + (form.aiRequests || 0), 0);
   const characters = forms.reduce((sum, form) => sum + (form.aiCharacters || 0), 0);
-  return `AI: ${asked.length} of ${missedLocally.length} local misses asked about · ${changedBy("missed", "correct")} now correct, ${changedBy("missed", "wrong")} now wrong · ${changedBy("correct-skip", "wrong")} wrong and ${changedBy("correct-skip", "review")} for review where nothing belonged · ${requests} requests${characters ? ` (~${Math.round(characters / 4 / 1000)}k input tokens)` : ""}`;
+  const refusals = forms.reduce((sum, form) => sum + (form.aiRefusals || 0), 0);
+  const latencies = forms.flatMap((form) => form.aiLatencies || []).sort((left, right) => left - right);
+  const at = (share) => latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * share))];
+  return {
+    asked: asked.length,
+    missedLocally: missedLocally.length,
+    nowCorrect: changedBy("missed", "correct"),
+    nowWrong: changedBy("missed", "wrong"),
+    wrongWhereNothingBelonged: changedBy("correct-skip", "wrong"),
+    reviewWhereNothingBelonged: changedBy("correct-skip", "review"),
+    requests,
+    inputTokens: Math.round(characters / 4),
+    refusals,
+    ...(latencies.length ? { medianMilliseconds: at(0.5), p90Milliseconds: at(0.9) } : {})
+  };
+}
+
+function aiSummaryLine(summary) {
+  return `AI: ${summary.asked} of ${summary.missedLocally} local misses asked about · ${summary.nowCorrect} now correct, ${summary.nowWrong} now wrong · ${summary.wrongWhereNothingBelonged} wrong and ${summary.reviewWhereNothingBelonged} for review where nothing belonged · ${summary.requests} requests${summary.inputTokens ? ` (~${Math.round(summary.inputTokens / 1000)}k input tokens)` : ""}${summary.refusals ? ` · ${summary.refusals} refused` : ""}${summary.medianMilliseconds ? ` · ${summary.medianMilliseconds} ms median, ${summary.p90Milliseconds} ms at the 90th percentile` : ""}`;
+}
+
+// What an AI run asked and sent, for its report's name and compare.js.
+function aiConfig(args) {
+  if (!ai.PROVIDERS[args.ai]) return null;
+  return { provider: args.ai, model: args.model, parts: true, values: args.values, threshold: args.threshold };
+}
+
+function configTag(config) {
+  if (!config) return "";
+  return `-${config.provider}-${config.model.replace(/[^A-Za-z0-9.]+/g, "_")}-${config.values ? "values" : "labels"}${config.threshold === ai.MINIMUM_PROBABILITY ? "" : `-p${config.threshold}`}`;
 }
 
 // The totals for each corpus, as extra rows under the overall ones.
@@ -339,7 +421,7 @@ function markdownReport(variant, forms, totals, answers, startedAt) {
 }
 
 async function runVariant(browser, variant, args) {
-  const answers = await remember(browser, variant);
+  const answers = await remember(browser, variant, args.labels);
   const names = args.corpus === "all" ? Object.keys(CORPORA) : [args.corpus, "fixtures"];
   const entries = names.filter((name) => fs.existsSync(CORPORA[name].pages) && fs.existsSync(CORPORA[name].labels)).flatMap((name) => {
     const corpus = CORPORA[name];
@@ -362,6 +444,8 @@ async function runVariant(browser, variant, args) {
       if (aiInfo) {
         scored.aiRequests = aiInfo.requests;
         scored.aiCharacters = aiInfo.characters;
+        scored.aiRefusals = aiInfo.refusals;
+        scored.aiLatencies = aiInfo.latencies;
       }
       scored.umeteFilled = result?.filled ?? null;
       forms.push(scored);
@@ -390,12 +474,15 @@ async function main() {
   try {
     for (const variant of variants) {
       const { answers, forms, totals } = await runVariant(browser, variant, args);
-      const base = path.join(REPORTS, `${stamp}-${variant}`);
-      fs.writeFileSync(`${base}.json`, JSON.stringify({ variant, startedAt, answers, totals, forms }, null, 2));
+      const config = aiConfig(args);
+      const name = variant === "relabeled" ? `relabeled-${args.labels}` : variant;
+      const base = path.join(REPORTS, `${stamp}-${name}${configTag(config)}`);
+      const summary = args.ai === "off" ? null : aiSummary(forms);
+      fs.writeFileSync(`${base}.json`, JSON.stringify({ variant: name, startedAt, ...(config ? { ai: config, aiSummary: summary } : {}), answers, totals, forms }, null, 2));
       fs.writeFileSync(`${base}.md`, markdownReport(variant, forms, totals, answers, startedAt));
       for (const line of corpusRows(forms).slice(3)) console.log(`  ${line}`);
       console.log(`${variant}: ${totals.correct} correct, ${totals.wrong} wrong, ${totals["sensitive-fill"]} sensitive fills, ${totals.missed} missed, ${totals.review} for review · precision ${pct(totals.precision)}, recall ${pct(totals.recall)}`);
-      if (args.ai !== "off") console.log(`  ${aiSummary(forms)}`);
+      if (summary) console.log(`  ${aiSummaryLine(summary)}`);
       console.log(`  ${path.relative(process.cwd(), base)}.md`);
       if (totals["sensitive-fill"] > 0) failed = true;
     }

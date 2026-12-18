@@ -22,3 +22,5 @@ AppStoreScreenshots/voiceover/
 eval/corpus/
 eval/reports/
 eval/node_modules/
+eval/.cache/
+eval/ondevice/.build/
