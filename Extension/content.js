@@ -482,6 +482,15 @@
     return element.value;
   }
 
+  // A site's search box, which Remember leaves out (see UmeMatcher.isSearchField).
+  function isSearchBox(element, descriptor) {
+    return UmeMatcher.isSearchField({
+      ...descriptor,
+      role: element.getAttribute("role") || "",
+      inSearchLandmark: Boolean(composedClosest(element, "search, [role='search']"))
+    });
+  }
+
   function collectAnswers() {
     const answers = [];
     const seenRadios = new Set();
@@ -489,13 +498,15 @@
     for (const element of elements) {
       if (isCountryCodeField(element)) continue;
       const descriptor = describe(element);
+      if (isSearchBox(element, descriptor)) continue;
       if (element.type === "radio" && element.checked) {
         const key = element.name || `${descriptor.groupName}`;
         if (seenRadios.has(key)) continue;
         seenRadios.add(key);
       }
       const value = readValue(element);
-      if (value === "" || value == null) continue;
+      // Nothing typed, or only spaces.
+      if (value == null || (typeof value === "string" && !value.trim())) continue;
       const answer = { ...descriptor, value };
       // For Remember to fold a page's address and passport into one answer
       // each: a menu's option value is often the country code ("JP"), and a

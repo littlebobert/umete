@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { addressFieldPart, addressValue, answerType, bestMatch, compatible, contactFieldInfo, contactParts, contactValue, genderValue, isSensitiveField, looksGenerated, mergeEntries, nameFieldPart, normalize, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex } = require("../Extension/lib/matcher.js");
+const { addressFieldPart, addressValue, answerType, bestMatch, compatible, contactFieldInfo, contactParts, contactValue, genderValue, isSearchField, isSensitiveField, looksGenerated, mergeEntries, nameFieldPart, normalize, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex, undoRemember } = require("../Extension/lib/matcher.js");
 
 const entry = (overrides = {}) => ({
   accessibleDescription: "",
@@ -1203,4 +1203,48 @@ test("card details and secrets are left alone, but a card's billing address is n
     { label: "Use my card's billing address", kind: "checkbox" },
     { label: "Phone", group: "Credit card" }
   ]) assert.equal(sensitive(field), true, JSON.stringify(field));
+});
+
+test("Remember leaves out a site's search box", () => {
+  // Google: a text area named "q" in a search landmark.
+  assert.equal(isSearchField(entry({ kind: "textarea", inputType: "textarea", name: "q", accessibleName: "Search", inSearchLandmark: true })), true);
+  // Amazon: nothing in its own name says so, but it sits in a search landmark.
+  assert.equal(isSearchField(entry({ name: "field-keywords", accessibleName: "Search Amazon", inSearchLandmark: true })), true);
+  assert.equal(isSearchField(entry({ inputType: "search", accessibleName: "Find a store" })), true);
+  assert.equal(isSearchField(entry({ role: "searchbox", accessibleName: "Site" })), true);
+  assert.equal(isSearchField(entry({ name: "search_query", placeholder: "Search…" })), true);
+  assert.equal(isSearchField(entry({ accessibleName: "検索" })), true);
+  assert.equal(isSearchField(entry({ placeholder: "검색" })), true);
+});
+
+test("Remember keeps fields that only mention searching", () => {
+  assert.equal(isSearchField(entry({ accessibleName: "First name", name: "fname" })), false);
+  assert.equal(isSearchField(entry({ accessibleName: "Search for your address", name: "addressLookup" })), false);
+  assert.equal(isSearchField(entry({ accessibleName: "Job search status", name: "status" })), false);
+  // A department menu beside the search box isn't typed into.
+  assert.equal(isSearchField(entry({ kind: "select", inputType: "select-one", accessibleName: "Search in", inSearchLandmark: true })), false);
+});
+
+test("undoing Remember removes what it added and restores what it updated", () => {
+  const email = { ...entry({ accessibleName: "Email", label: "Email", value: "mom@example.com" }), answerID: "email" };
+  const city = { ...entry({ accessibleName: "City", label: "City", value: "Osaka" }), answerID: "city" };
+  const before = [email, city];
+  const after = mergeEntries(before, [
+    entry({ accessibleName: "Email", label: "Email", value: "mo" }),
+    entry({ accessibleName: "Search", label: "Search", name: "q", value: "weather" })
+  ]);
+  assert.equal(after.length, 3);
+  assert.equal(after[0].value, "mo");
+  assert.deepEqual(undoRemember(before, after, after), before);
+});
+
+test("undoing Remember keeps changes made since", () => {
+  const email = { ...entry({ accessibleName: "Email", label: "Email", value: "mom@example.com" }), answerID: "email" };
+  const city = { ...entry({ accessibleName: "City", label: "City", value: "Osaka" }), answerID: "city" };
+  const after = mergeEntries([email, city], [entry({ accessibleName: "Search", label: "Search", value: "weather" })]);
+  // Since then: the city was edited and a phone number added elsewhere; the
+  // app also stamps each answer when it saves.
+  const phone = { ...entry({ accessibleName: "Phone", label: "Phone", value: "09012345678" }), answerID: "phone" };
+  const current = [{ ...email, modifiedAt: 2 }, { ...city, value: "Kyoto", modifiedAt: 3 }, { ...after[2], modifiedAt: 2 }, phone];
+  assert.deepEqual(undoRemember([email, city], after, current), [current[0], current[1], phone]);
 });

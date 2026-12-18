@@ -214,6 +214,19 @@
     return !addressFieldPart({ name, id, autocomplete, placeholder, label, accessibleName: label, kind });
   }
 
+  // A site's search box holds a query, not an answer about the person, so
+  // Remember leaves it out: a search input or searchbox, a text box in a search
+  // landmark (Google's, Amazon's), or one named just "Search" or "q". Fill
+  // doesn't use this: an address lookup can be a search input too.
+  const SEARCH_NAME_RE = /^(?:q|query|search|search (?:query|terms?|box|field|input|text)|検索|サイト内検索|검색)$/;
+
+  function isSearchField(field) {
+    if (!["text", "textarea"].includes(field?.kind || "text")) return false;
+    if (String(field?.inputType || "").toLowerCase() === "search" || field?.role === "searchbox" || field?.inSearchLandmark) return true;
+    return [field?.name, field?.id, field?.label, field?.accessibleName, field?.placeholder]
+      .some((value) => SEARCH_NAME_RE.test(normalize(value)));
+  }
+
   function addressFieldPart(entry) {
     const autocomplete = String(entry?.autocomplete || "").toLowerCase().split(/\s+/);
     if (autocomplete.includes("tel-country-code")) return "";
@@ -1310,5 +1323,22 @@
     return { answers: mergeEntries(result, loose), structured };
   }
 
-  return { addressFieldPart, addressValue, answerType, bestMatch, callingCodeOptionRegions, composedFullName, compatible, contactCategory, contactFieldInfo, contactParts, contactValue, genderValue, isSensitiveField, looksGenerated, mergeEntries, nameFieldPart, normalize, overlap, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex };
+  // Takes back one Remember. `before` and `after` are the saved answers around
+  // it, and `current` is what's saved now: the answers Remember added go, and
+  // the ones it updated return to how they were. Everything else in `current`
+  // stays, so a change made since (in the app, or on another device) is kept.
+  function undoRemember(before, after, current) {
+    const original = new Map((before || []).map((answer) => [answer.answerID, answer]));
+    // Remember builds a new object for each answer it adds or updates.
+    const touched = new Map((after || [])
+      .filter((answer) => original.get(answer.answerID) !== answer)
+      .map((answer) => [answer.answerID, original.get(answer.answerID)]));
+    return (current || []).flatMap((answer) => {
+      if (!touched.has(answer.answerID)) return [answer];
+      const was = touched.get(answer.answerID);
+      return was ? [was] : [];
+    });
+  }
+
+  return { addressFieldPart, addressValue, answerType, bestMatch, callingCodeOptionRegions, composedFullName, compatible, contactCategory, contactFieldInfo, contactParts, contactValue, genderValue, isSearchField, isSensitiveField, looksGenerated, mergeEntries, nameFieldPart, normalize, overlap, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex, undoRemember };
 });

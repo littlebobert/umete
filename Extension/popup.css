@@ -47,6 +47,7 @@ button.primary:hover:not(:disabled) { border-color: #8f1f34; background: #a8253e
 #status { margin: 10px 2px 0; color: #675a54; font-size: 12px; line-height: 1.4; }
 #status:empty { display: none; }
 #status.error { color: #a01f35; }
+.undo-button { margin-top: 8px; }
 .option { margin-top: 12px; border-top: 1px solid #eaded7; padding-top: 11px; }
 .option-row { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.35; cursor: pointer; }
 .option-row input { margin: 1px 0 0; flex: 0 0 auto; }

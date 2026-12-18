@@ -4,6 +4,7 @@
   const api = browser;
   const learnButton = document.getElementById("learn");
   const fillButton = document.getElementById("fill");
+  const undoButton = document.getElementById("undo");
   const status = document.getElementById("status");
   const activity = document.getElementById("activity");
   const activityLabel = document.getElementById("activity-label");
@@ -38,6 +39,8 @@
   let debugLoggingEnabled = false;
   let busy = false;
   let cachedAnswers = [];
+  // The saved answers before and after the last Remember, while it can be undone.
+  let lastRemember = null;
 
   async function injectContentScript(tabId) {
     if (api.scripting?.executeScript) {
@@ -165,10 +168,20 @@
     return tab;
   }
 
+  // Fill is the main button once there's something to fill with; until then
+  // it's off, and Remember is the one to press.
+  function updateButtons() {
+    const hasAnswers = cachedAnswers.length > 0;
+    learnButton.disabled = busy;
+    fillButton.disabled = busy || !hasAnswers;
+    undoButton.disabled = busy;
+    fillButton.classList.toggle("primary", hasAnswers);
+    learnButton.classList.toggle("primary", !hasAnswers);
+  }
+
   function setBusy(nextBusy, message = t("working")) {
     busy = nextBusy;
-    learnButton.disabled = nextBusy;
-    fillButton.disabled = nextBusy || cachedAnswers.length === 0;
+    updateButtons();
     activity.hidden = !nextBusy;
     activityLabel.textContent = message;
   }
@@ -177,9 +190,12 @@
     activityLabel.textContent = message;
   }
 
-  function show(message, isError = false) {
+  // A new message replaces the last one, and with it the offer to undo.
+  function show(message, isError = false, remember = null) {
     status.textContent = message;
     status.classList.toggle("error", isError);
+    lastRemember = remember;
+    undoButton.hidden = !remember;
   }
 
   async function loadOnboardingState() {
@@ -254,8 +270,16 @@
 
   async function refreshAnswers() {
     cachedAnswers = await migrateLegacyAnswers(await loadNativeAnswers());
-    if (!busy) fillButton.disabled = cachedAnswers.length === 0;
+    updateButtons();
     return cachedAnswers;
+  }
+
+  async function saveAnswers(tab, answers, errorKey) {
+    const saved = await sendNative({ type: "UME_SAVE_ANSWERS", answers });
+    if (!saved?.ok) throw new Error(saved?.error || t(errorKey));
+    cachedAnswers = answers;
+    api.runtime.sendMessage({ type: "UME_ANSWERS_CHANGED" }).catch(() => {});
+    api.tabs.sendMessage(tab.id, { type: "UME_REPORT_FIELDS" }, { frameId: 0 }).catch(() => {});
   }
 
   async function learn() {
@@ -270,17 +294,35 @@
         address: t("newAddressLabel"),
         passport: t("newPassportLabel")
       });
-      const saved = await sendNative({ type: "UME_SAVE_ANSWERS", answers: merged });
-      if (!saved?.ok) throw new Error(saved?.error || t("errSave"));
-      cachedAnswers = merged;
-      api.runtime.sendMessage({ type: "UME_ANSWERS_CHANGED" }).catch(() => {});
-      api.tabs.sendMessage(tab.id, { type: "UME_REPORT_FIELDS" }, { frameId: 0 }).catch(() => {});
+      const before = cachedAnswers;
+      await saveAnswers(tab, merged, "errSave");
       const note = structured.length === 2 ? t("rememberedAddressAndPassport")
         : structured[0] === "address" ? t("rememberedAddress")
           : structured[0] === "passport" ? t("rememberedPassport") : "";
-      show([plural("remembered", incoming.length), note].filter(Boolean).join(" "));
+      show([plural("remembered", incoming.length), note].filter(Boolean).join(" "), false, { before, after: merged });
     } catch (error) {
       show(error.message || t("errRead"), true);
+    } finally {
+      setBusy(false);
+      await refreshAnswers().catch(() => {});
+    }
+  }
+
+  // Takes back the last Remember, for as long as the popup that did it is open:
+  // a slip of the finger otherwise leaves a page's fields among the answers,
+  // or a half-typed value over a good one.
+  async function undo() {
+    const remember = lastRemember;
+    if (!remember) return;
+    setBusy(true);
+    try {
+      const tab = await activeTab();
+      const restored = UmeMatcher.undoRemember(remember.before, remember.after, await loadNativeAnswers());
+      await saveAnswers(tab, restored, "errUndo");
+      show(t("undone"));
+    } catch (error) {
+      // Still there to try again.
+      show(error.message || t("errUndo"), true, remember);
     } finally {
       setBusy(false);
       await refreshAnswers().catch(() => {});
@@ -410,6 +452,7 @@
   });
 
   learnButton.addEventListener("click", learn);
+  undoButton.addEventListener("click", undo);
   fillButton.addEventListener("click", fill);
   openAppButton.addEventListener("click", openCompanionApp);
   openSettingsButton.addEventListener("click", openSettings);

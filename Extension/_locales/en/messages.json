@@ -131,6 +131,15 @@
       }
     }
   },
+  "undo": {
+    "message": "Undo"
+  },
+  "undone": {
+    "message": "Undone. Your saved answers are as they were."
+  },
+  "errUndo": {
+    "message": "Umete could not undo that."
+  },
   "rememberedAddress": {
     "message": "Your address is saved as one answer."
   },

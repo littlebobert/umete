@@ -131,6 +131,15 @@
       }
     }
   },
+  "undo": {
+    "message": "실행 취소"
+  },
+  "undone": {
+    "message": "취소했습니다. 저장된 답변은 이전 그대로입니다."
+  },
+  "errUndo": {
+    "message": "실행을 취소하지 못했습니다."
+  },
   "rememberedAddress": {
     "message": "주소는 하나의 답변으로 저장했습니다."
   },

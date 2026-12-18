@@ -131,6 +131,15 @@
       }
     }
   },
+  "undo": {
+    "message": "取り消す"
+  },
+  "undone": {
+    "message": "取り消しました。保存済みの回答は元のままです。"
+  },
+  "errUndo": {
+    "message": "取り消せませんでした。"
+  },
   "rememberedAddress": {
     "message": "住所は1つの回答として保存しました。"
   },
