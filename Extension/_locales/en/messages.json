@@ -152,6 +152,12 @@
   "newAddressLabel": {
     "message": "Address"
   },
+  "newEmailLabel": {
+    "message": "Email address"
+  },
+  "newPhoneLabel": {
+    "message": "Phone number"
+  },
   "newPassportLabel": {
     "message": "Passport"
   },

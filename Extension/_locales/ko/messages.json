@@ -152,6 +152,12 @@
   "newAddressLabel": {
     "message": "주소"
   },
+  "newEmailLabel": {
+    "message": "이메일 주소"
+  },
+  "newPhoneLabel": {
+    "message": "전화번호"
+  },
   "newPassportLabel": {
     "message": "여권"
   },

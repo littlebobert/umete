@@ -23,9 +23,10 @@
 //               value and is called "Answer 1", "Answer 2"… A made-up worst
 //               case, for seeing what an AI can do with values alone.
 //   relabeled   (only when asked for) the opaque answers, each named again on
-//               the device from its value: --labels patterns (an email, phone
-//               number, or date by its shape), apple (Apple's on-device model),
-//               or both (patterns, then the model for the rest). See label.js.
+//               the device from its value: --labels app (as the app's Remember
+//               does: an email or a phone number), or the experiments in
+//               label.js: patterns (those and dates, by shape), apple (Apple's
+//               on-device model), or both (patterns, then the model).
 //
 // AI matching (--ai), the step Fill runs after local matching for fields it
 // left unhandled (UME_SCHEMAS):
@@ -41,7 +42,7 @@
 //   --threshold 0.6  the probability a choice needs to be applied
 // Replies are kept in .cache, so a rerun or another --threshold asks nothing.
 //
-// Usage: node run.js [--corpus chromium|firefox|all] [--variant learned|structured|both|opaque|relabeled --labels patterns|apple|both] [--ai off|dry|openai|tinfoil] [--model m] [--values] [--threshold 0.6] [--only 017] [--verbose]
+// Usage: node run.js [--corpus chromium|firefox|all] [--variant learned|structured|both|opaque|relabeled --labels app|patterns|apple|both] [--ai off|dry|openai|tinfoil] [--model m] [--values] [--threshold 0.6] [--only 017] [--verbose]
 //        node compare.js    the AI runs in reports/ side by side
 
 const fs = require("node:fs");
@@ -98,7 +99,7 @@ function parseArgs(argv) {
   }
   if (!["chromium", "firefox", "all"].includes(args.corpus)) throw new Error("--corpus is chromium, firefox, or all");
   if (!["learned", "structured", "both", "opaque", "relabeled"].includes(args.variant)) throw new Error("--variant is learned, structured, both, opaque, or relabeled");
-  if (!["patterns", "apple", "both"].includes(args.labels)) throw new Error("--labels is patterns, apple, or both");
+  if (!["app", "patterns", "apple", "both"].includes(args.labels)) throw new Error("--labels is app, patterns, apple, or both");
   if (!["off", "dry", "openai", "tinfoil"].includes(args.ai)) throw new Error("--ai is off, dry, openai, or tinfoil");
   if (!(args.threshold > 0 && args.threshold <= 1)) throw new Error("--threshold is a probability above 0, up to 1");
   const provider = ai.PROVIDERS[args.ai];
@@ -160,6 +161,13 @@ async function remember(browser, variant, labels) {
     if (variant === "opaque") return opaque;
     // Named again from their values alone, all the form's values together.
     const loose = opaque.filter((answer) => answer.answerType !== "address");
+    if (labels === "app") {
+      // What the app's Remember does with fields that say nothing (matcher.js).
+      const fields = loose.map(({ answerID, ...answer }) => ({ ...answer, accessibleName: "", label: "" }));
+      const named = rememberAnswers(opaque.filter((answer) => answer.answerType === "address"), fields).answers;
+      console.log(`  named by the app's Remember: ${named.filter((answer) => answer.answerType !== "address").map((answer) => `${JSON.stringify(answer.value)} → ${answer.label || "(no name)"}`).join(", ")}`);
+      return named;
+    }
     const [kinds] = labelGroups([loose.map((answer) => String(answer.value))], labels);
     loose.forEach((answer, index) => {
       const named = LABELS[kinds[index].kind];

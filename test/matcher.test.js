@@ -1276,3 +1276,91 @@ test("nothing of an address without parts is offered to the AI", () => {
   assert.deepEqual(addressParts({ answerType: "address", kind: "aggregate", value: { version: 1 } }), []);
   assert.deepEqual(addressParts({ accessibleName: "City", value: "Osaka" }), []);
 });
+
+// A field as a form builder leaves it: no label, a made-up name.
+const unlabeled = (value, overrides = {}) => entry({ placeholder: "Required", name: "field_4821", id: "input-4821", value, ...overrides });
+
+test("Remember names an unlabeled email address and phone number by their values", () => {
+  const { answers } = rememberAnswers([], [unlabeled("hana.sato@example.com"), unlabeled("(415) 555-0142", { name: "field_4822", id: "" })]);
+  const [email, phone] = answers;
+  assert.equal(email.label, "Email address");
+  assert.equal(email.accessibleName, "Email address");
+  assert.equal(email.inputType, "email");
+  // Nothing of the form's filler is kept.
+  assert.deepEqual([email.placeholder, email.name, email.id, email.autocomplete], ["", "email", "", "email"]);
+  assert.equal(phone.label, "Phone number");
+  assert.equal(answerType(phone), "phone");
+  // They now fill ordinary forms.
+  assert.equal(bestMatch(answers, entry({ accessibleName: "Your email", name: "email", inputType: "email" }))?.value, "hana.sato@example.com");
+  assert.equal(bestMatch(answers, entry({ accessibleName: "E-mail", autocomplete: "email" }))?.value, "hana.sato@example.com");
+  assert.equal(bestMatch(answers, entry({ accessibleName: "Mobile phone", name: "phone" }))?.value, "(415) 555-0142");
+});
+
+test("Remember names them in the popup's language", () => {
+  const { answers } = rememberAnswers([], [unlabeled("hana.sato@example.com"), unlabeled("090-1234-5678")], { email: "メールアドレス", phone: "電話番号" });
+  assert.deepEqual(answers.map((answer) => answer.label), ["メールアドレス", "電話番号"]);
+  assert.equal(bestMatch(answers, entry({ accessibleName: "Email" }))?.value, "hana.sato@example.com");
+});
+
+test("Remember leaves a field that says what it is as it is", () => {
+  const fields = [
+    entry({ accessibleName: "Reference number", name: "ref", value: "415-555-0142" }),
+    entry({ accessibleName: "Who referred you?", name: "referrer", value: "kenji.mori@example.com" }),
+    // No label, but a name that means something.
+    entry({ name: "backup_contact", value: "kenji.mori@example.com" }),
+    // What's around it says whose it is.
+    unlabeled("(415) 555-0199", { group: "Emergency contact" }),
+    unlabeled("kenji.mori@example.com", { autocomplete: "username" }),
+    unlabeled("12", { section: "Phone", name: "ext" })
+  ];
+  const { answers } = rememberAnswers([], fields);
+  assert.deepEqual(answers.map(({ answerID, ...rest }) => rest), fields);
+});
+
+test("Remember names only what a value's shape settles", () => {
+  const values = [
+    "5035550166", "97232-1104", "02139-4307", "123-45-6789", "3782 822463 10005", "4111 1111 1111 1111",
+    "2026-12-18", "14.07.1985", "1200 Market Street", "hana.sato@", "@hanasato", "Hana Sato", "+1", "0120"
+  ];
+  for (const value of values) {
+    const [saved] = rememberAnswers([], [unlabeled(value)]).answers;
+    assert.equal(saved.label, "", value);
+    assert.equal(answerType(saved), "", value);
+  }
+  for (const value of ["+81 90 1234 5678", "+818012345678", "090-1234-5678", "03-5550-9876", "06 55 50 12 34", "(415) 555-0142", "415.555.0142", "1 415 555 0142"]) {
+    assert.equal(rememberAnswers([], [unlabeled(value)]).answers[0].label, "Phone number", value);
+  }
+  // A page that marks the field as a phone number needn't write it a certain way.
+  assert.equal(rememberAnswers([], [unlabeled("5035550166", { autocomplete: "tel" })]).answers[0].label, "Phone number");
+  // A field of type "tel" is no such mark: sites use it for any digits.
+  assert.equal(rememberAnswers([], [unlabeled("5035550166", { inputType: "tel" })]).answers[0].label, "");
+});
+
+test("Remember doesn't name an email or phone number when another is saved", () => {
+  const email = entry({ answerID: "email", accessibleName: "Email", name: "email", inputType: "email", value: "hana.sato@example.com" });
+  const phone = entry({ answerID: "phone", accessibleName: "Phone number", answerType: "phone", value: "+1 4155550142" });
+  // Someone else's, for all the form says: saved as before, under no name.
+  const other = rememberAnswers([email, phone], [unlabeled("kenji.mori@example.com"), unlabeled("090-1234-5678")]).answers;
+  assert.equal(other.length, 4);
+  assert.deepEqual(other.slice(2).map((answer) => answer.label), ["", ""]);
+  assert.equal(other[0], email);
+  // The person's own again: nothing new to save.
+  const same = rememberAnswers([email, phone], [unlabeled("Hana.Sato@example.com"), unlabeled("(415) 555-0142")]).answers;
+  assert.deepEqual(same, [email, phone]);
+  // Labeled properly elsewhere on the same page.
+  const page = rememberAnswers([], [entry({ accessibleName: "Email", name: "email", value: "hana.sato@example.com" }), unlabeled("hana.sato@example.com")]).answers;
+  assert.equal(page.length, 1);
+});
+
+test("Remember names one of two unlabeled emails only when they're the same", () => {
+  const twice = rememberAnswers([], [unlabeled("hana.sato@example.com"), unlabeled("hana.sato@example.com", { name: "field_4823" })]).answers;
+  assert.deepEqual(twice.map((answer) => answer.label), ["Email address"]);
+  const different = rememberAnswers([], [unlabeled("hana.sato@example.com"), unlabeled("kenji.mori@example.com", { name: "field_4823" })]).answers;
+  assert.deepEqual(different.map((answer) => answer.label), ["", ""]);
+});
+
+test("an unlabeled email saved before Umete named them doesn't stop the next one being named", () => {
+  const old = { answerID: "old", ...unlabeled("hana.sato@example.com") };
+  const { answers } = rememberAnswers([old], [unlabeled("hana.sato@example.com", { name: "field_9" })]);
+  assert.equal(answers.at(-1).label, "Email address");
+});

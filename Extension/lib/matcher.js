@@ -1327,6 +1327,111 @@
   // its address and passport fields going into one structured answer each.
   // Returns the answers and which structured types were updated or added.
   // `labels` names new ones ({ address: "Address", passport: "Passport" }).
+  // --- Remember my answers: a field whose label says nothing ("Required", a
+  // made-up id) is saved under a name no other form will ever match. When its
+  // value is plainly an email address or a phone number, and none is saved
+  // yet, it's saved as that instead, so it can fill other forms.
+  //
+  // Only those two: a date's shape doesn't say which date it is, and a run of
+  // digits could be a ZIP code, a year, or a membership number.
+
+  // What a site shows in place of a label, in the languages Umete is in.
+  const FILLER_LABELS = new Set([
+    "required", "optional", "answer", "your answer", "enter your answer", "type your answer", "enter here", "type here",
+    "enter", "please enter", "enter text", "enter value", "text", "input", "field", "value", "untitled", "n a",
+    "必須", "任意", "入力", "入力してください", "ご入力ください", "回答", "回答を入力", "テキスト",
+    "필수", "선택", "입력", "입력하세요", "입력해 주세요", "답변", "내 답변"
+  ].map(normalize));
+  // "field", "input_3", "question12": a name a form builder gave it.
+  const FILLER_NAME_RE = /^(?:field|input|text|textbox|textfield|control|element|answer|value|item|q|question)[\s_-]*\d*$/i;
+
+  function saysNothing(text) {
+    const words = normalize(text);
+    return !words || /^\d+$/.test(words) || FILLER_LABELS.has(words);
+  }
+
+  function isPoorlyLabeled(entry) {
+    if (entry?.kind !== "text" || typeof entry.value !== "string" || entry.userLabel) return false;
+    const madeUp = (value) => !value || looksGenerated(value) || FILLER_NAME_RE.test(String(value).trim()) || saysNothing(value);
+    return [entry.accessibleName, entry.label, entry.placeholder, entry.group, entry.accessibleDescription, ...(entry.tableHeaders || [])].every(saysNothing)
+      && madeUp(entry.name) && madeUp(entry.id);
+  }
+
+  const EMAIL_VALUE_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+
+  // Written as people write phone numbers, since digits alone could be anything:
+  // "+81 90 1234 5678", "090-1234-5678", "(415) 555-0142". `expected` is for a
+  // field the page itself marks as a phone number.
+  function looksLikePhone(value, expected = false) {
+    const text = String(value).normalize("NFKC").trim();
+    if (!/^\+?[\d\s().-]+$/.test(text)) return false;
+    const digits = text.replace(/\D/g, "");
+    if (expected) return digits.length >= 7 && digits.length <= 15;
+    // A ZIP+4 ("02139-4307") has a phone number's digits and dash.
+    if (/^\d{5}-\d{4}$/.test(text)) return false;
+    if (text.startsWith("+")) return digits.length >= 8 && digits.length <= 15;
+    // A national number with its leading 0, in groups.
+    if (/^\(?0/.test(text) && /[\s().-]/.test(text) && digits.length >= 9 && digits.length <= 11) return true;
+    // North American: three, three, and four digits.
+    return /^(?:1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s.-])\d{3}[\s.-]\d{4}$/.test(text);
+  }
+
+  // "email" or "phone" for a poorly labeled field whose value is plainly one.
+  function kindFromValue(entry) {
+    if (!isPoorlyLabeled(entry) || isSensitiveField(entry) || contactFieldInfo(entry)) return "";
+    const token = String(entry.autocomplete || "").toLowerCase().trim().split(/\s+/).pop();
+    const hint = ["", "on", "off", "nope", "false", "none"].includes(token) ? "" : token;
+    // What surrounds the field may still say it's something else (an extension, a document number).
+    const category = semanticCategory(entry);
+    const value = entry.value.trim();
+    if (EMAIL_VALUE_RE.test(value) && (!hint || hint === "email") && (!category || category === "email")) return "email";
+    if (looksLikePhone(value, hint === "tel" || hint === "tel-national") && (!hint || hint.startsWith("tel")) && (!category || category === "phone")) return "phone";
+    return "";
+  }
+
+  // The same address or number, however it's written.
+  function sameValue(kind, left, right) {
+    if (kind === "email") return String(left).trim().toLowerCase() === String(right).trim().toLowerCase();
+    const digits = (value) => String(value).normalize("NFKC").replace(/\D/g, "").replace(/^0+/, "");
+    const [short, long] = [digits(left), digits(right)].sort((first, second) => first.length - second.length);
+    return short.length >= 7 && long.endsWith(short);
+  }
+
+  // Names the poorly labeled fields among `incoming` that can be. Returns the
+  // fields to save: one already saved under that name is left out, and one
+  // that can't be told from another (two different unlabeled emails, or an
+  // email when another is saved) stays as it was.
+  function nameByValue(existing, incoming, labels) {
+    const names = { email: labels.email || "Email address", phone: labels.phone || "Phone number" };
+    const kinds = new Map(incoming.map((entry) => [entry, kindFromValue(entry)]));
+    const isKind = (kind, entry) => !isStructured(entry) && typeof entry.value === "string" && entry.value.trim()
+      && (kind === "email" ? semanticCategory(entry) === "email" || EMAIL_VALUE_RE.test(entry.value.trim()) : answerType(entry) === "phone");
+    const result = [];
+    const named = {};
+    for (const entry of incoming) {
+      const kind = kinds.get(entry);
+      if (!kind) { result.push(entry); continue; }
+      // The person's own, saved before or labeled properly on this page.
+      // (An unlabeled one saved before Umete named them doesn't count.)
+      const known = [...existing.filter((other) => !kindFromValue(other)), ...incoming.filter((other) => !kinds.get(other))].filter((other) => isKind(kind, other));
+      if (known.some((other) => sameValue(kind, other.value, entry.value))) continue;
+      const rivals = incoming.filter((other) => kinds.get(other) === kind && !sameValue(kind, other.value, entry.value));
+      if (known.length || rivals.length) { result.push(entry); continue; }
+      // Typed twice on the page ("confirm your email"): saved once.
+      if (named[kind]) continue;
+      named[kind] = true;
+      // Saved as a field that says so would have been: its name and the
+      // made-up ones' place taken by what such fields are usually called.
+      result.push({
+        ...entry, accessibleName: names[kind], label: names[kind], placeholder: "", id: "",
+        ...(kind === "email"
+          ? { name: "email", autocomplete: "email", inputType: "email" }
+          : { name: "phone", autocomplete: "tel", inputType: "tel", answerType: "phone" })
+      });
+    }
+    return result;
+  }
+
   function rememberAnswers(existing, incoming, labels = {}) {
     let result = [...(existing || [])];
     const folded = new Set();
@@ -1353,7 +1458,7 @@
       const { optionValue, datePart, ...rest } = entry;
       return rest;
     });
-    return { answers: mergeEntries(result, loose), structured };
+    return { answers: mergeEntries(result, nameByValue(result, loose, labels)), structured };
   }
 
   // Takes back one Remember. `before` and `after` are the saved answers around

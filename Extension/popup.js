@@ -301,7 +301,10 @@
       // A page's address and passport go into one saved answer each.
       const { answers: merged, structured } = UmeMatcher.rememberAnswers(cachedAnswers, incoming, {
         address: t("newAddressLabel"),
-        passport: t("newPassportLabel")
+        passport: t("newPassportLabel"),
+        // For a field that didn't say what it was (UmeMatcher.rememberAnswers).
+        email: t("newEmailLabel"),
+        phone: t("newPhoneLabel")
       });
       const before = cachedAnswers;
       await saveAnswers(tab, merged, "errSave");

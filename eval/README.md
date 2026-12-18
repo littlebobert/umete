@@ -27,7 +27,7 @@ Two options measure things the app doesn't do, to see whether they'd be worth do
 
 `--variant opaque` is a made-up worst case for `--values`: the learned answers with their values kept and every label replaced by "Answer 1", "Answer 2"…, as if the remembered form named none of its fields. Local matching and a labels-only AI have nothing to go on there.
 
-`--variant relabeled` takes those unlabeled answers and names them again on the device, from their values alone, before filling: an experiment in rescuing a poorly labeled answer without its value leaving the device. `--labels patterns` names what a shape settles (an email address, a phone number, a date); `--labels apple` asks Apple's on-device model ([ondevice/label-answers.swift](ondevice/label-answers.swift), built on first use; needs a Mac with Apple Intelligence on); `--labels both`, the default, does patterns first and asks the model about the rest.
+`--variant relabeled` takes those unlabeled answers and names them again on the device, from their values alone, before filling: an experiment in rescuing a poorly labeled answer without its value leaving the device. `--labels app` is what the app's own Remember does with a field that says nothing: it names an email address or a phone number ([`rememberAnswers`](../Extension/lib/matcher.js)). The rest are experiments. `--labels patterns` names what a shape settles (an email address, a phone number, a date); `--labels apple` asks Apple's on-device model ([ondevice/label-answers.swift](ondevice/label-answers.swift), built on first use; needs a Mac with Apple Intelligence on); `--labels both`, the default, does patterns first and asks the model about the rest.
 
 ```sh
 node run.js --variant relabeled --labels apple            # local matching only
