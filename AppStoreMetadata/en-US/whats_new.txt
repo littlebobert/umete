@@ -1,3 +1,4 @@
 • With AI matching on, Fill recognizes more address fields, such as city and postal code boxes with unusual names.
 • “Remember my answers” now skips search boxes and empty fields, and you can undo it right away.
+• It also recognizes an email address or phone number typed into a field with no clear label, so it can fill other forms.
 • Fixes phone numbers saved in one piece, like +818012345678, losing their first digits.
