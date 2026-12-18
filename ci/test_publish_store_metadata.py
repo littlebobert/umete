@@ -169,6 +169,33 @@ class StoreMetadataTests(unittest.TestCase):
         self.assertEqual(posts, ["/reviewSubmissionItems"])
         self.assertNotIn(("PATCH", "/appStoreVersions/v1/relationships/build"), [(m, u) for m, u, _ in calls])
 
+    def withdraw(self, states, *, dry_run=False):
+        calls = []
+        remaining = [{"id": f"s{index}", "attributes": {"state": state}} for index, state in enumerate(states)]
+
+        def fake_request(url, *, token, method="GET", payload=None):
+            path = url.replace(BASE, "").split("?")[0]
+            calls.append((method, path, payload))
+            if path == "/reviewSubmissions":
+                return {"data": list(remaining)}
+            if method == "PATCH":
+                remaining.clear()
+                return {"data": {}}
+            return {"data": [{"id": "v1", "attributes": {"versionString": "0.5.14", "appVersionState": "DEVELOPER_REJECTED"}}]}
+
+        with patch.object(metadata, "request_json", side_effect=fake_request), patch.object(metadata.time, "sleep"):
+            metadata.withdraw(lambda: "token", "app", dry_run, wait_minutes=1)
+        return [(method, path, payload["data"]) for method, path, payload in calls if method != "GET"]
+
+    def test_withdraw_cancels_the_submission_that_is_waiting(self) -> None:
+        self.assertEqual(self.withdraw(["WAITING_FOR_REVIEW"]), [
+            ("PATCH", "/reviewSubmissions/s0", {"type": "reviewSubmissions", "id": "s0", "attributes": {"canceled": True}}),
+        ])
+
+    def test_withdraw_changes_nothing_on_a_dry_run_or_with_nothing_waiting(self) -> None:
+        self.assertEqual(self.withdraw(["WAITING_FOR_REVIEW"], dry_run=True), [])
+        self.assertEqual(self.withdraw([]), [])
+
     def create_version(self, versions, *, dry_run=False):
         calls = []
 

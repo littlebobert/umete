@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "push updates App Store Connect from the files; pull opens a pull request with the current listing; create adds the version below to prepare; submit renames the version being prepared to the version below, attaches that version's build, and submits it for review."
+        description: "push updates App Store Connect from the files; pull opens a pull request with the current listing; create adds the version below to prepare; submit renames the version being prepared to the version below, attaches that version's build, and submits it for review; withdraw takes the version waiting for review back out, so it can change."
         required: true
         type: choice
         options:
@@ -15,9 +15,10 @@ on:
           - pull
           - create
           - submit
+          - withdraw
         default: push
       dry_run:
-        description: "Push, create, and submit: show what would change without changing anything."
+        description: "Push, create, submit, and withdraw: show what would change without changing anything."
         required: false
         type: boolean
         default: true
@@ -54,7 +55,7 @@ jobs:
         run: python3 ci/publish_store_metadata.py push --validate-only
 
   sync:
-    name: ${{ github.event.inputs.mode == 'pull' && 'Pull listing' || (github.event.inputs.mode == 'create' && (github.event.inputs.dry_run == 'true' && 'Preview new version' || 'Create version')) || (github.event.inputs.mode == 'submit' && (github.event.inputs.dry_run == 'true' && 'Preview submission' || 'Submit for review')) || (github.event.inputs.dry_run == 'true' && 'Preview changes' || 'Push listing') }}
+    name: ${{ github.event.inputs.mode == 'pull' && 'Pull listing' || (github.event.inputs.mode == 'create' && (github.event.inputs.dry_run == 'true' && 'Preview new version' || 'Create version')) || (github.event.inputs.mode == 'submit' && (github.event.inputs.dry_run == 'true' && 'Preview submission' || 'Submit for review')) || (github.event.inputs.mode == 'withdraw' && (github.event.inputs.dry_run == 'true' && 'Preview withdrawal' || 'Withdraw from review')) || (github.event.inputs.dry_run == 'true' && 'Preview changes' || 'Push listing') }}
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     # Submit may wait for a just-uploaded build to finish processing.
@@ -160,5 +161,25 @@ jobs:
             echo ""
             echo '```'
             cat "${RUNNER_TEMP}/submission.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Withdraw from review
+        if: github.event.inputs.mode == 'withdraw'
+        env:
+          APP_STORE_CONNECT_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_BASE64 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          arguments=(withdraw)
+          if [ "$DRY_RUN" = "true" ]; then arguments+=(--dry-run); fi
+          python3 ci/publish_store_metadata.py "${arguments[@]}" | tee "${RUNNER_TEMP}/withdrawal.txt"
+          {
+            echo "## App Store submission"
+            echo ""
+            echo '```'
+            cat "${RUNNER_TEMP}/withdrawal.txt"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

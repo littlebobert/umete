@@ -56,6 +56,12 @@ gh workflow run app-store-metadata.yml -f mode=submit -f version=0.5.7 -f dry_ru
 gh workflow run app-store-metadata.yml -f mode=submit -f version=0.5.7 -f dry_run=false
 ```
 
+To change a version that's already waiting for review (a newer build, different What's New), take it back out with mode **withdraw**, then push and submit again. It goes to the back of the review queue.
+
+```bash
+gh workflow run app-store-metadata.yml -f mode=withdraw -f dry_run=false
+```
+
 Export compliance is answered by `ITSAppUsesNonExemptEncryption` in the app's Info.plist, so builds don't wait on it.
 
 ## What it can't do
