@@ -238,7 +238,8 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
     //
     // Each unmatched form field becomes one "choice" question whose options are
     // the saved answers (described by their labels, never their values) plus
-    // "none". The API returns a probability per option, so a mapping is applied
+    // "none". A saved address is there as one option per part, named only
+    // "City", "ZIP or postal code", and so on. The API returns a probability per option, so a mapping is applied
     // only when the chosen answer is clearly ahead. Input tokens are the only
     // cost, so sending every compatible saved answer as an option is cheap.
     private static let decisionsEndpoint = "https://api.openai.com/v1/decisions"
@@ -316,7 +317,8 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         var parts: [String] = []
         let name = [schema["userLabel"], schema["accessibleName"], schema["label"]].compactMap { $0 as? String }.first { !$0.isEmpty }
         if let name { parts.append("labeled \"\(name)\"") }
-        if let type = schema["answerType"] as? String, !type.isEmpty { parts.append("type \(type)") }
+        // A part of the saved address is named for what it is ("City"); see addressParts in matcher.js.
+        if let type = schema["answerType"] as? String, !type.isEmpty, type != "addressPart" { parts.append("type \(type)") }
         if let inputType = schema["inputType"] as? String, !inputType.isEmpty, inputType != "text" { parts.append("input \(inputType)") }
         if let kind = schema["kind"] as? String, !kind.isEmpty, kind != "text" { parts.append(kind) }
         if let autocomplete = schema["autocomplete"] as? String, !autocomplete.isEmpty { parts.append("autocomplete \(autocomplete)") }

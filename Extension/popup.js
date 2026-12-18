@@ -115,10 +115,15 @@
     debugLogText.value = existing || t("noDebugEntries");
   }
 
-  // Addresses and passports are matched locally only. Contacts are split into one sanitized
+  // Passports are matched locally only. Contacts are split into one sanitized
   // entry per part ("Doctor 2, Cardiologist phone") so the AI can place them
-  // without seeing their labels, which are often the person's name.
+  // without seeing their labels, which are often the person's name. An address
+  // is split the same way, each part named only "City", "ZIP or postal code",
+  // and so on, for the address fields local matching didn't recognize. As in
+  // local matching, that's only with one saved address: with several, there's
+  // no telling whose city a field wants.
   function aiSavedEntries(answers) {
+    const addressCount = answers.filter((answer) => UmeMatcher.answerType(answer) === "address").length;
     const contacts = answers.filter((answer) => UmeMatcher.answerType(answer) === "contact");
     const totals = {};
     for (const contact of contacts) {
@@ -128,7 +133,11 @@
     const seen = {};
     return answers.flatMap((answer, index) => {
       const type = UmeMatcher.answerType(answer);
-      if (type === "address" || type === "passport") return [];
+      if (type === "passport") return [];
+      if (type === "address") {
+        if (addressCount !== 1) return [];
+        return UmeMatcher.addressParts(answer).map(({ part, entry }) => ({ key: `saved-${index}-${part}`, ...entry }));
+      }
       if (type === "contact") {
         const category = UmeMatcher.contactCategory(answer);
         seen[category] = (seen[category] || 0) + 1;

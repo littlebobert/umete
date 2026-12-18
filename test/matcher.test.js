@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { addressFieldPart, addressValue, answerType, bestMatch, compatible, contactFieldInfo, contactParts, contactValue, genderValue, isSearchField, isSensitiveField, looksGenerated, mergeEntries, nameFieldPart, normalize, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex, undoRemember } = require("../Extension/lib/matcher.js");
+const { addressFieldPart, addressParts, addressValue, answerType, bestMatch, compatible, contactFieldInfo, contactParts, contactValue, genderValue, isSearchField, isSensitiveField, looksGenerated, mergeEntries, nameFieldPart, normalize, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex, undoRemember } = require("../Extension/lib/matcher.js");
 
 const entry = (overrides = {}) => ({
   accessibleDescription: "",
@@ -1247,4 +1247,32 @@ test("undoing Remember keeps changes made since", () => {
   const phone = { ...entry({ accessibleName: "Phone", label: "Phone", value: "09012345678" }), answerID: "phone" };
   const current = [{ ...email, modifiedAt: 2 }, { ...city, value: "Kyoto", modifiedAt: 3 }, { ...after[2], modifiedAt: 2 }, phone];
   assert.deepEqual(undoRemember([email, city], after, current), [current[0], current[1], phone]);
+});
+
+test("a saved address is offered to the AI as parts named for what they are", () => {
+  const home = {
+    answerID: "home", answerType: "address", kind: "aggregate", userLabel: "Mom's house", accessibleName: "Mom's house", label: "Mom's house",
+    value: { addressLine1: "1200 Market Street", locality: "San Francisco", administrativeArea: "California", postalCode: "94102", countryCode: "US", countryName: "United States", version: 1 }
+  };
+  const parts = addressParts(home);
+  // No line 2 was saved, so none is offered.
+  assert.deepEqual(parts.map(({ part }) => part), ["addressLine1", "locality", "administrativeArea", "postalCode", "country"]);
+  for (const { part, entry } of parts) {
+    assert.equal(entry.answerType, "addressPart");
+    assert.equal(entry.addressPart, part);
+    // The page fills the part from the whole address.
+    assert.equal(entry.value, home.value);
+    // Everything but the value may go to the AI, and none of it says where the
+    // person lives or what they call the address.
+    const { value, ...sent } = entry;
+    assert.doesNotMatch(JSON.stringify(sent), /Mom|Market|Francisco|California|94102|United States/);
+    // Plain to the rest of the matcher: not a whole address, phone, or date.
+    assert.equal(answerType(entry), "");
+  }
+  assert.equal(parts[1].entry.label, "City");
+});
+
+test("nothing of an address without parts is offered to the AI", () => {
+  assert.deepEqual(addressParts({ answerType: "address", kind: "aggregate", value: { version: 1 } }), []);
+  assert.deepEqual(addressParts({ accessibleName: "City", value: "Osaka" }), []);
 });

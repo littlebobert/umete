@@ -768,11 +768,14 @@
     return valueStuck(element, value);
   }
 
-  function applyAddress(element, saved) {
+  // `part` is given when the AI chose it for a field local matching didn't
+  // recognize as part of an address (UmeMatcher.addressParts).
+  function applyAddress(element, saved, part = "") {
     const descriptor = describe(element);
-    const part = UmeMatcher.addressFieldPart(descriptor);
+    part ||= UmeMatcher.addressFieldPart(descriptor);
     const address = saved?.value;
     if (!part || !address || typeof address !== "object" || Array.isArray(address)) return false;
+    if (element.type === "checkbox" || element.type === "radio") return false;
 
     if (part === "country") return applyCountry(element, descriptor, address.countryCode, address.countryName);
 
@@ -1037,6 +1040,8 @@
       const flattened = flattenContact(saved, element);
       return flattened ? applyValue(element, flattened.value, flattened) : false;
     }
+    // One part of a saved address, placed by the AI.
+    if (saved?.answerType === "addressPart") return applyAddress(element, saved, saved.addressPart);
     if (element.type === "checkbox") {
       if (element.checked !== Boolean(value)) element.click();
       return element.checked === Boolean(value);

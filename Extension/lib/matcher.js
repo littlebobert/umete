@@ -482,6 +482,39 @@
     return typeof address[part] === "string" ? address[part] : "";
   }
 
+  // For the AI step, which is asked about the fields local matching didn't
+  // recognize: a saved address as one choice per part, so "Código Postal" or
+  // "Town" can still get its ZIP code or city. A choice is named for the part
+  // and nothing else. The AI is told that there's a city to place, never which
+  // city, nor what the person calls the address.
+  const ADDRESS_PART_NAMES = [
+    ["addressLine1", "Street address, line 1 (house number and street together)"],
+    ["addressLine2", "Address line 2 (apartment, suite, unit)"],
+    ["locality", "City"],
+    ["administrativeArea", "State, province, or prefecture"],
+    ["postalCode", "ZIP or postal code"],
+    // A country menu also asks for nationality, birthplace, or where a
+    // document was issued, which the address doesn't say.
+    ["country", "Country of the address (not nationality, birthplace, or a document's country)"]
+  ];
+
+  function addressParts(saved) {
+    return ADDRESS_PART_NAMES.filter(([part]) => addressValue(saved, part)).map(([part, name]) => ({
+      part,
+      entry: {
+        answerType: "addressPart",
+        addressPart: part,
+        accessibleName: name,
+        label: name,
+        group: "Saved address",
+        kind: "text",
+        inputType: "text",
+        // The whole address, for the page to fill the part from; it stays there.
+        value: saved.value
+      }
+    }));
+  }
+
   // Contacts are aggregate answers (doctors, emergency contacts) whose parts fill
   // fields that name the contact: "Cardiologist phone", "Emergency contact name".
   const CONTACT_PARTS = ["name", "role", "phone", "fax", "email", "organization", "address"];
@@ -1340,5 +1373,5 @@
     });
   }
 
-  return { addressFieldPart, addressValue, answerType, bestMatch, callingCodeOptionRegions, composedFullName, compatible, contactCategory, contactFieldInfo, contactParts, contactValue, genderValue, isSearchField, isSensitiveField, looksGenerated, mergeEntries, nameFieldPart, normalize, overlap, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex, undoRemember };
+  return { addressFieldPart, addressParts, addressValue, answerType, bestMatch, callingCodeOptionRegions, composedFullName, compatible, contactCategory, contactFieldInfo, contactParts, contactValue, genderValue, isSearchField, isSensitiveField, looksGenerated, mergeEntries, nameFieldPart, normalize, overlap, passportCountry, passportFieldPart, passportValue, rememberAnswers, score, selectOptionIndex, undoRemember };
 });
