@@ -182,7 +182,6 @@ jobs:
 
           app_path="build/macos/Umete.app"
           submission_zip="$RUNNER_TEMP/Umete-notarization.zip"
-          dmg_root="$RUNNER_TEMP/Umete-dmg"
           release_dmg="build/Umete-$VERSION-macOS.dmg"
           api_key_path="$RUNNER_TEMP/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
 
@@ -200,25 +199,13 @@ jobs:
           xcrun stapler validate "$app_path"
           spctl --assess --type execute --verbose=2 "$app_path"
 
-          mkdir -p "$dmg_root"
-          ditto "$app_path" "$dmg_root/Umete.app"
-          ln -s /Applications "$dmg_root/Applications - Drag Umete Here"
-          cat > "$dmg_root/READ ME - Install Umete.txt" <<'INSTRUCTIONS'
-          Install Umete
-          ===========
-
-          1. Drag Umete.app onto "Applications - Drag Umete Here".
-          2. Open Umete from your Applications folder.
-          3. Follow Umete's setup steps to enable the extension in Safari.
-
-          Umete's Safari extension may not appear or open correctly until the app
-          has been moved to Applications and reopened from there.
-          INSTRUCTIONS
-          diskutil image create from \
-            --volumeName "Install Umete" \
-            --format UDZO \
-            "$dmg_root" \
-            "$release_dmg"
+          # Sign the disk image too, with the certificate the app was just signed with.
+          CODESIGN_IDENTITY="$(security find-identity -v -p codesigning | awk '/Developer ID Application/ && !found++ { print $2 }')"
+          export CODESIGN_IDENTITY
+          if [[ -z "$CODESIGN_IDENTITY" ]]; then
+            echo "::warning::No Developer ID certificate found; the disk image won't be signed itself."
+          fi
+          scripts/make-dmg.sh "$app_path" "$release_dmg"
 
           xcrun notarytool submit "$release_dmg" \
             --key "$api_key_path" \
@@ -227,6 +214,9 @@ jobs:
             --wait
           xcrun stapler staple "$release_dmg"
           xcrun stapler validate "$release_dmg"
+          if [[ -n "$CODESIGN_IDENTITY" ]]; then
+            spctl --assess --type open --context context:primary-signature --verbose=2 "$release_dmg"
+          fi
 
           echo "archive=$release_dmg" >> "$GITHUB_OUTPUT"
 

@@ -3,6 +3,9 @@ node_modules/
 *.log
 .match-certs/
 
+# The release's app and disk image, and what makes them.
+/build/
+
 # Xcode generated build and per-user state
 **/DerivedData/
 **/.derivedData*/
