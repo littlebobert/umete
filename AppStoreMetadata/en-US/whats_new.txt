@@ -1,4 +1,5 @@
-• New: Do it for me. Say what you need, and Umete works through the website in Safari while you watch. It leaves passwords to you and asks before anything final.
-• New: Guide me shows you what to press next on a confusing page.
-• The page is read by a private AI, encrypted so that neither we nor its operator can read it.
+• New: Umete Assist. Say what you need and choose Do it for me, and Umete works through the website in Safari while you watch. It leaves passwords to you and asks before anything final.
+• Prefer to do the tapping? Guide me shows you what to press next on a confusing page.
+• Ask in your own language on a site in another. Say “a hotel in Kyoto with breakfast,” and it searches a Japanese site for 京都 and ticks 朝食付き.
+• Page text goes to a private AI, encrypted and designed so that neither we nor its operator can read it.
 • Your name is no longer filled into unrelated boxes, such as notes.

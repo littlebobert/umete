@@ -91,20 +91,38 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                         language: payload["language"] as? String ?? "en",
                         trail: payload["trail"] as? [String] ?? [],
                         driving: payload["driving"] as? Bool ?? false,
+                        words: payload["words"] as? [[String]] ?? [],
                         token: token
                     )
                     complete(context, ["ok": true, "guide": guide])
-                } catch PageGuide.Failure.refused(let status, let refusal) {
-                    // The app gets a new one when it next opens.
-                    if refusal == PageGuide.unverified, let token { ServiceTokenStore.discardOwn(token: token) }
-                    complete(context, ["ok": false, "refusal": refusal, "error": "\(status) \(refusal)"])
                 } catch {
-                    complete(context, ["ok": false, "error": error.localizedDescription])
+                    complete(context, Self.guideFailure(error, token: token))
+                }
+            }
+        case "UME_GUIDE_WORDS":
+            Task {
+                let token = ServiceTokenStore.current
+                do {
+                    let words = try await PageGuide.words(
+                        goal: payload["goal"] as? String ?? "", language: payload["language"] as? String ?? "en", token: token
+                    )
+                    complete(context, ["ok": true, "words": words])
+                } catch {
+                    complete(context, Self.guideFailure(error, token: token))
                 }
             }
         default:
             complete(context, ["ok": false, "error": String(localized: "Unsupported native message.")])
         }
+    }
+
+    private static func guideFailure(_ error: any Error, token: String?) -> [String: Any] {
+        guard case PageGuide.Failure.refused(let status, let refusal) = error else {
+            return ["ok": false, "error": error.localizedDescription]
+        }
+        // The app gets a new one when it next opens.
+        if refusal == PageGuide.unverified, let token { ServiceTokenStore.discardOwn(token: token) }
+        return ["ok": false, "refusal": refusal, "error": "\(status) \(refusal)"]
     }
 
     /// Where a bug report comes from. The extension can't tell on its own: manifest.json's

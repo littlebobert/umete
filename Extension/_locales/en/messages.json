@@ -293,6 +293,9 @@
   "badgeHasForm": {
     "message": "This page has a form. Fill it once, then ask Umete to remember it."
   },
+  "assistName": {
+    "message": "Umete Assist"
+  },
   "guideStart": {
     "message": "Guide me"
   },

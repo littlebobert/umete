@@ -293,6 +293,9 @@
   "badgeHasForm": {
     "message": "このページにはフォームがあります。一度入力してから、Umeteで保存してください。"
   },
+  "assistName": {
+    "message": "Umeteアシスト"
+  },
   "guideStart": {
     "message": "案内してもらう"
   },

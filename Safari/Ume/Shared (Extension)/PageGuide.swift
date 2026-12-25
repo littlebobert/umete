@@ -38,30 +38,72 @@ enum PageGuide {
 
     /// The guide for a page as guide.js described it: `page`, and `steps` of `say`,
     /// `control` (an index into the page's controls, or missing) and `careful`.
-    static func guide(page: [String: Any], goal: String, language: String, trail: [String], driving: Bool = false, token: String?) async throws -> [String: Any] {
+    static func guide(page: [String: Any], goal: String, language: String, trail: [String], driving: Bool = false, words: [[String]] = [], token: String?) async throws -> [String: Any] {
         guard let controls = page["controls"] as? [[String: Any]], page["text"] is String else { throw Failure.unreadablePage }
         #if DEBUG
         // Tries the bar without a server or a model: the page's first few controls.
         if goal.hasPrefix("demo") { return demo(controls: controls, driving: driving, goal: goal) }
         #endif
+        let content = try await answer(
+            to: question(page: page, controls: controls, goal: goal, trail: trail, words: words),
+            instructions: instructions(language: language, driving: driving), length: 1200, token: token
+        )
+        guard let guide = read(content, controls: controls) else { throw Failure.unreadableAnswer }
+        return guide
+    }
+
+    /// The words of a request that a website might need, in its language: each their own
+    /// first, then how sites write it. Umete may type these as if the person had
+    /// (Extension/lib/drive.js), so the model that writes them is shown the request
+    /// alone, never anything from a page.
+    static func words(goal: String, language: String, token: String?) async throws -> [[String]] {
+        #if DEBUG
+        if goal.hasPrefix("demo") { return [] }
+        #endif
+        let name = languageName(language)
+        let content = try await answer(to: goal, instructions: """
+        You get what a person wants to do on a website written in \(name). List the words from their request that \
+        they might type into a search box there, or look for among its filters: places, products, names of things, \
+        and features they ask for. For each, give how websites in \(name) write it, the most usual first, at most 4, \
+        such as the bare word and the short forms seen on filters. Leave out dates, numbers, people's own details, \
+        and what they want done, such as find, book, buy, cancel or sign up. Leave out what they don't want. Leave out \
+        a word that is written the same in \(name). Add nothing they didn't ask for.
+
+        Answer with JSON only: {"words": [{"said": "their own words, exactly", "written": ["…", "…"]}]}
+        """, length: 500, token: token)
+        guard let object = json(in: content), let list = object["words"] as? [[String: Any]] else { throw Failure.unreadableAnswer }
+        return list.prefix(8).compactMap { entry in
+            guard let said = entry["said"] as? String, !said.isEmpty, goal.localizedCaseInsensitiveContains(said) else { return nil }
+            let written = (entry["written"] as? [String] ?? [])
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty && $0.count <= 40 && $0 != said }
+            return written.isEmpty ? nil : [said] + written.prefix(4)
+        }
+    }
+
+    private static func answer(to question: String, instructions: String, length: Int, token: String?) async throws -> String {
         guard let token else { throw Failure.refused(401, unverified) }
         let body: [String: Any] = [
             "model": model,
             "messages": [
-                ["role": "system", "content": instructions(language: language, driving: driving)],
-                ["role": "user", "content": question(page: page, controls: controls, goal: goal, trail: trail)]
+                ["role": "system", "content": instructions],
+                ["role": "user", "content": question]
             ],
             "temperature": 0,
             "reasoning_effort": "none",
-            "max_tokens": 1200,
+            "max_tokens": length,
             "response_format": ["type": "json_object"]
         ]
         let data = try await Route.shared.post(JSONSerialization.data(withJSONObject: body), token: token)
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let message = (object["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any],
-              let content = message["content"] as? String,
-              let guide = read(content, controls: controls) else { throw Failure.unreadableAnswer }
-        return guide
+              let content = message["content"] as? String else { throw Failure.unreadableAnswer }
+        return content
+    }
+
+    private static func json(in content: String) -> [String: Any]? {
+        guard let start = content.firstIndex(of: "{"), let end = content.lastIndex(of: "}"), start < end else { return nil }
+        return try? JSONSerialization.jsonObject(with: Data(content[start...end].utf8)) as? [String: Any]
     }
 
     /// Driving changes who does the steps, not what they are: Extension/lib/drive.js
@@ -74,7 +116,9 @@ enum PageGuide {
     usually the one link or button that leads on.
     - Never repeat a press that is listed under the pages before this one and led nowhere: take another way.
     - For a box to type in, such as a search, add "type": what to type, only if what they want says it, in their \
-    own words, such as a city or a product. Correct a clear misspelling, but don't translate or add to it. For a box \
+    own words, such as a city or a product. If their words are listed in the page's language, type those \
+    instead, the first way each is written there, exactly as listed. Type all the words the box needs, with a space \
+    between: for a small desk lamp, both small and desk lamp. Correct a clear misspelling, but don't translate or add to it yourself. For a box \
     of kind date, write it as 2027-01-31. If what they want doesn't say, leave "type" out. A box that's filled may \
     hold something else: if what they want says what goes in it, give the step with "type" anyway.
     - When the page lists suggestions (kind option) for what was typed, use the one that fits best.
@@ -128,7 +172,7 @@ enum PageGuide {
         Locale(identifier: "en").localizedString(forIdentifier: code) ?? code
     }
 
-    static func question(page: [String: Any], controls: [[String: Any]], goal: String, trail: [String]) -> String {
+    static func question(page: [String: Any], controls: [[String: Any]], goal: String, trail: [String], words: [[String]] = []) -> String {
         let lines = controls.enumerated().map { index, control in
             var parts = ["\(index). \(control["kind"] as? String ?? "button") \"\(control["label"] as? String ?? "")\""]
             if control["required"] as? Bool == true { parts.append("required") }
@@ -143,6 +187,7 @@ enum PageGuide {
         Today is \(Date.now.formatted(.iso8601.year().month().day())), \(Date.now.formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "en")))).
 
         What they want to do: \(goal.isEmpty ? "They haven't said. Help with what this page is for." : goal)
+        \(words.isEmpty ? "" : "Their words in the page's language: " + words.map { "\($0[0]) = " + $0.dropFirst().joined(separator: " / ") }.joined(separator: "; "))
         \(trail.isEmpty ? "" : "\nPages before this one:\n" + trail.map { "- \($0)" }.joined(separator: "\n") + "\n")
         The page: \(page["title"] as? String ?? "") (\(page["host"] as? String ?? ""))
 
@@ -158,8 +203,7 @@ enum PageGuide {
 
     /// The model's answer, with any control that isn't on the page dropped.
     static func read(_ content: String, controls: [[String: Any]]) -> [String: Any]? {
-        guard let start = content.firstIndex(of: "{"), let end = content.lastIndex(of: "}"), start < end,
-              let object = try? JSONSerialization.jsonObject(with: Data(content[start...end].utf8)) as? [String: Any] else { return nil }
+        guard let object = json(in: content) else { return nil }
         let steps = (object["steps"] as? [[String: Any]] ?? []).prefix(maximumSteps).compactMap { step -> [String: Any]? in
             guard let say = (step["say"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !say.isEmpty else { return nil }
             var result: [String: Any] = ["say": say, "careful": step["careful"] as? Bool ?? false]

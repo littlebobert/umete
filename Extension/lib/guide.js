@@ -47,6 +47,8 @@
   // Driving: `turn` is what the bar is doing or waiting for about the current step.
   let driving = false;
   let goal = "";
+  // What they asked for, with its words in the languages of the sites so far.
+  let own = "";
   let turn = null;
   let described = [];
   let pressed = [];
@@ -299,6 +301,7 @@
     described = elements.map(describe);
     return {
       host: location.host,
+      language: document.documentElement.lang,
       title: masked(squash(document.title, 120)),
       text: pageText(),
       controls: described
@@ -560,6 +563,7 @@
       return render(t(known || "guideFailed"), known ? "" : reply?.error || "");
     }
     guide = reply.guide;
+    own = reply.own;
     render();
     // It may have moved on while the model read it.
     if (signature() !== askedSignature) return pageChanged();
@@ -624,7 +628,7 @@
       control.holds = Boolean(has) && has.startsWith(wanted);
       control.byHand = answered.has(element);
     }
-    if (control.kind === "checkbox" || control.kind === "radio") control.named = namedBox(goal, control.label);
+    if (control.kind === "checkbox" || control.kind === "radio") control.named = namedBox(own, control.label);
     const repeated = pressed.includes(keyOf(control, step.set));
     const { act, why } = decide(step, control, page, { presses: pressed.length, repeated, fill: fillAnswer });
     log(`${act}: ${why}`);
@@ -788,8 +792,8 @@
       .filter((field) => visible(field) && !["search", "button", "submit", "reset", "image", "hidden"].includes(field.type));
     // Not what they told Umete to look for, or what the site had ticked already.
     const hasData = fields.some((field) => field.type === "checkbox" || field.type === "radio"
-      ? field.checked && !namedBox(goal, labelOf(field)) && (!field.defaultChecked || answered.has(field))
-      : field.value && (answered.has(field) || !fromGoal(goal, field.value.split(/[,、，]/)[0])));
+      ? field.checked && !namedBox(own, labelOf(field)) && (!field.defaultChecked || answered.has(field))
+      : field.value && (answered.has(field) || !fromGoal(own, field.value.split(/[,、，]/)[0])));
     // These send nothing when pressed, whatever the site had filled in: a box to type in, a
     // suggestion or a day to pick, and a button that says it opens something.
     const opens = element.matches("input:not([type=submit], [type=image], [type=button], [type=reset]), textarea, select")
@@ -1034,7 +1038,7 @@
         const reply = await api.runtime.sendMessage({ type: "UME_GUIDE_HELLO", host: location.host, referrer: hostOf(document.referrer), attempt: attempt + 1 }).catch(() => null);
         if (typeof reply?.active !== "boolean") continue;
         if (reply.active) {
-          ({ goal, pressed, fillAnswer } = reply);
+          ({ goal, own, pressed, fillAnswer } = reply);
           driving = reply.driving;
           // They went back by themselves, so they've taken over.
           if (driving && (ui || performance.getEntriesByType("navigation")[0]?.type === "back_forward")) await setDriving(false);

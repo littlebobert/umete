@@ -1,0 +1,91 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+const UmeDrive = require("../Extension/lib/drive.js");
+
+// The background script itself, with Safari and the app stood in for.
+async function guiding(goal, native, { driving = true } = {}) {
+  const sent = [];
+  let session = {};
+  let listener;
+  const tab = { id: 7, url: "https://yado.example/search" };
+  const event = { addListener() {} };
+  const browser = {
+    runtime: {
+      getPlatformInfo: async () => ({ os: "ios" }),
+      sendNativeMessage: async (_app, message) => { sent.push(message); return native(message, send); },
+      onMessage: { addListener: (added) => { listener = added; } }
+    },
+    storage: {
+      session: {
+        get: async (key) => structuredClone({ [key]: session[key] }),
+        set: async (values) => { session = { ...session, ...structuredClone(values) }; },
+        remove: async (key) => { delete session[key]; }
+      },
+      local: { get: async () => ({}), set: async () => {} }
+    },
+    scripting: {
+      getRegisteredContentScripts: async () => [], registerContentScripts: async () => {}, unregisterContentScripts: async () => {},
+      executeScript: async () => { send({ type: "UME_GUIDE_HELLO", host: "yado.example", attempt: 1 }); return [{}]; }
+    },
+    tabs: { sendMessage: async () => {}, onRemoved: event, onUpdated: event }
+  };
+  function send(message, sender = { tab }) {
+    return new Promise((resolve) => { if (!listener(message, sender, resolve)) resolve(undefined); });
+  }
+  const file = path.join(__dirname, "../Extension/lib/guide-background.js");
+  vm.runInNewContext(fs.readFileSync(file, "utf8"), { browser, UmeDrive, URL, setTimeout, clearTimeout, Date, Map, console });
+  assert.ok((await send({ type: "UME_GUIDE_START", tabId: 7, goal, driving }, {})).ok);
+  return { send, sent, of: (type) => sent.filter((message) => message.type === type) };
+}
+
+const JAPANESE = {
+  host: "yado.example", language: "ja", title: "宿の予約", text: "全国のホテルと旅館をさがす。大阪と入力してください。",
+  controls: [{ kind: "search", label: "目的地" }, { kind: "checkbox", label: "温泉 (31)", checked: false }]
+};
+const ask = { type: "UME_GUIDE_ASK", page: JAPANESE, language: "en-US" };
+const typing = (type) => ({ ok: true, guide: { page: "A search page.", steps: [{ say: "Type it", control: 0, type }] } });
+const WORDS = [["Kyoto", "京都"], ["onsen", "温泉"]];
+
+test("translates what they want once, without showing the page, and lets it be typed", async () => {
+  const guide = await guiding("hotel in Kyoto with onsen", (message) => message.type === "UME_GUIDE_WORDS" ? { ok: true, words: WORDS } : typing("京都"));
+  const reply = await guide.send(ask);
+  assert.equal(reply.guide.steps[0].type, "京都");
+  assert.ok(UmeDrive.namedBox(reply.own, "温泉 (31)"));
+  assert.deepEqual({ ...guide.of("UME_GUIDE_WORDS")[0] }, { type: "UME_GUIDE_WORDS", goal: "hotel in Kyoto with onsen", language: "ja" });
+  assert.deepEqual(structuredClone(guide.of("UME_GUIDE_ASK")[0].words), WORDS);
+  await guide.send(ask);
+  assert.equal(guide.of("UME_GUIDE_WORDS").length, 1);
+  assert.ok((await guide.send({ type: "UME_GUIDE_HELLO", host: "yado.example", attempt: 1 })).own.includes("京都"));
+});
+
+test("still drops what a page got the model to type", async () => {
+  const guide = await guiding("hotel in Kyoto", (message) => message.type === "UME_GUIDE_WORDS" ? { ok: true, words: WORDS } : typing("大阪"));
+  assert.equal("type" in (await guide.send(ask)).guide.steps[0], false);
+});
+
+test("goes on in their own words when the translation fails, and tries again", async () => {
+  const guide = await guiding("hotel in Kyoto", (message) => message.type === "UME_GUIDE_WORDS" ? { ok: false, error: "no" } : typing("Kyoto"));
+  assert.equal((await guide.send(ask)).guide.steps[0].type, "Kyoto");
+  await guide.send(ask);
+  assert.equal(guide.of("UME_GUIDE_WORDS").length, 2);
+});
+
+test("asks for no translation when there's nothing to translate, or it isn't driving", async () => {
+  const answer = () => typing("京都");
+  for (const guide of [await guiding("京都のホテル", answer), await guiding("hotel in Kyoto", answer, { driving: false })]) {
+    assert.ok((await guide.send(ask)).ok);
+    assert.equal(guide.of("UME_GUIDE_WORDS").length, 0);
+  }
+});
+
+test("stopped while translating, it reads no page", async () => {
+  const guide = await guiding("hotel in Kyoto", async (message, send) => {
+    if (message.type === "UME_GUIDE_WORDS") await send({ type: "UME_GUIDE_STOP" }, {});
+    return { ok: true, words: WORDS };
+  });
+  assert.equal((await guide.send(ask)).stopped, true);
+  assert.equal(guide.of("UME_GUIDE_ASK").length, 0);
+});

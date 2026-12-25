@@ -91,7 +91,7 @@
     await api.storage.session.set({
       [STATE_KEY]: {
         tabs: [tabId], goal: String(goal || "").slice(0, 300), until: Date.now() + LASTS_MS, trail: [],
-        driving: Boolean(driving && goal), pressed: [], fill: {}
+        driving: Boolean(driving && goal), pressed: [], fill: {}, words: {}
       }
     });
     await log(driving ? "started driving" : "started");
@@ -139,7 +139,7 @@
     log(`page ${message.host}: bar shown, background answered on try ${message.attempt}`);
     waiting.get(tab.id)?.();
     return {
-      active: true, driving: state.driving, goal: state.goal, pressed: state.pressed, fillAnswer: state.fill[hostOf(tab)]
+      active: true, driving: state.driving, goal: state.goal, own: UmeDrive.ownWords(state.goal, state.words), pressed: state.pressed, fillAnswer: state.fill[hostOf(tab)]
     };
   }
 
@@ -192,9 +192,28 @@
     return change(tab, (state) => { state.fill[hostOf(tab)] = message.answer === "yes" ? "yes" : "no"; });
   }
 
+  // What they asked for in the page's language, once per language. Only the request and
+  // a language code go into it, so a website has no say in what counts as their words.
+  async function translate(state, page, theirs, tab) {
+    const language = UmeDrive.pageLanguage(page?.language, page?.text);
+    if (!state.driving || state.words[language] || !UmeDrive.needsWords(state.goal, language, theirs)) return state;
+    const began = Date.now();
+    const result = await sendNative({ type: "UME_GUIDE_WORDS", goal: state.goal, language })
+      .catch((error) => ({ ok: false, error: error.message }));
+    const words = result?.ok ? result.words : null;
+    log(`their words in ${language}: ${words ? words.length : result?.error || "nothing came back"}, ${((Date.now() - began) / 1000).toFixed(1)} s`);
+    // Without them it goes on in their own words, and tries again on the next page.
+    if (!words) return state;
+    const saved = await change(tab, (now) => { now.words = { ...now.words, [language]: words }; });
+    return saved.stopped ? null : { ...state, words: { ...state.words, [language]: words } };
+  }
+
   async function ask(message, tab) {
-    const state = await currentState();
-    if (!state?.tabs.includes(tab.id)) return { ok: false, stopped: true };
+    const before = await currentState();
+    if (!before?.tabs.includes(tab.id)) return { ok: false, stopped: true };
+    const state = await translate(before, message.page, message.language, tab);
+    if (!state) return { ok: false, stopped: true };
+    const own = UmeDrive.ownWords(state.goal, state.words);
     const began = Date.now();
     const host = message.page?.host || "";
     const result = await sendNative({
@@ -203,7 +222,8 @@
       language: message.language,
       goal: state.goal,
       trail: state.trail,
-      driving: state.driving
+      driving: state.driving,
+      words: state.words[UmeDrive.pageLanguage(message.page?.language, message.page?.text)] || []
     }).catch((error) => ({ ok: false, error: error.message }));
     const seconds = ((Date.now() - began) / 1000).toFixed(1);
     if (!result?.ok) {
@@ -212,7 +232,7 @@
     }
     for (const step of result.guide.steps) {
       if (step.type === undefined) continue;
-      step.type = UmeDrive.typing(state.goal, message.page.controls[step.control]?.kind, step.type);
+      step.type = UmeDrive.typing(own, message.page.controls[step.control]?.kind, step.type);
       if (!step.type) {
         delete step.type;
         log(`page ${host}: left out text that isn't in what they asked for`);
@@ -225,7 +245,7 @@
       now.trail = [...now.trail, `${host}: ${result.guide.page}`].slice(-TRAIL_LENGTH);
       await api.storage.session.set({ [STATE_KEY]: now });
     }
-    return { ok: true, guide: result.guide };
+    return { ok: true, guide: result.guide, own };
   }
 
   // Umete's own Fill, from the bar: matched on this device only.

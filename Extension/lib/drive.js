@@ -44,10 +44,54 @@
     return rows[a.length][b.length];
   }
 
+  // The scripts a language is written in; the others here are all in Latin letters.
+  const SCRIPTS = {
+    ja: /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}ー]/u, "zh-Hans": /\p{sc=Han}/u, "zh-Hant": /\p{sc=Han}/u, ko: /\p{sc=Hangul}/u,
+    th: /\p{sc=Thai}/u, ru: /\p{sc=Cyrillic}/u, uk: /\p{sc=Cyrillic}/u, el: /\p{sc=Greek}/u
+  };
+  const LATIN = new Set(["en", "de", "fr", "es", "it", "pt", "nl", "sv", "da", "nb", "fi", "pl", "cs", "tr", "vi", "id"]);
+
   /**
-   * Whether text is the person's own, from what they asked for: the only thing Umete
-   * types besides their saved answers, whatever a page got the model to say. A word
-   * they misspelled may come back spelled right.
+   * A page's language, one of those above or "". Kana and Hangul say more than what a
+   * page says of itself, which is often left at "en". Whatever a website puts there,
+   * nothing but one of these codes comes back.
+   */
+  function pageLanguage(declared, text) {
+    const sample = String(text || "").slice(0, 4000);
+    const count = (script) => (sample.match(script) || []).length;
+    if (count(/[\p{sc=Hiragana}\p{sc=Katakana}]/gu) >= 10) return "ja";
+    if (count(/\p{sc=Hangul}/gu) >= 10) return "ko";
+    const code = String(declared || "").toLowerCase();
+    if (/^zh\b/.test(code)) return /hant|-(?:tw|hk|mo)\b/.test(code) ? "zh-Hant" : "zh-Hans";
+    const base = code.split(/[-_]/)[0] === "no" ? "nb" : code.split(/[-_]/)[0];
+    return LATIN.has(base) || Object.hasOwn(SCRIPTS, base) ? base : "";
+  }
+
+  /** Whether what they asked for has words a page in this language wouldn't know. */
+  function needsWords(goal, language, theirs) {
+    if (!language) return false;
+    // Two letters alone are more often a name, such as JR.
+    const words = String(goal || "").split(/[^\p{L}ー]+/u).filter(Boolean);
+    const script = SCRIPTS[language];
+    if (script) {
+      const foreign = (word) => (word.match(/\p{L}/gu) || []).filter((letter) => !script.test(letter));
+      return words.some((word) => foreign(word).length > 2 || foreign(word).some((letter) => !/\p{sc=Latin}/u.test(letter)));
+    }
+    return words.some((word) => /[^\p{sc=Latin}]/u.test(word)) || (words.length > 0 && String(theirs || "").toLowerCase().split(/[-_]/)[0] !== language);
+  }
+
+  /**
+   * Everything that counts as their own words: what they asked for, and those words in
+   * the languages of the sites so far, which were translated without seeing any site.
+   */
+  function ownWords(goal, words) {
+    return [goal, ...Object.values(words || {}).flat(2)].join("\n");
+  }
+
+  /**
+   * Whether text is the person's own, from what they asked for (ownWords): the only
+   * thing Umete types besides their saved answers, whatever a page got the model to
+   * say. A word they misspelled may come back spelled right.
    */
   function fromGoal(goal, text) {
     const wanted = plain(goal);
@@ -155,5 +199,5 @@
     return Boolean(page.host) && page.host === link.to || Boolean(page.referrer) && page.referrer === link.from;
   }
 
-  return { MAX_PRESSES, CODE, decide, fromGoal, isFinal, namedBox, opened, typing };
+  return { MAX_PRESSES, CODE, decide, fromGoal, isFinal, namedBox, needsWords, opened, ownWords, pageLanguage, typing };
 });

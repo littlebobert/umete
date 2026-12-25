@@ -60,6 +60,7 @@ button.primary:hover:not(:disabled) { border-color: #8f1f34; background: #a8253e
   /* Under 16px, iOS zooms in on a field that's tapped. */
   font: 16px -apple-system, BlinkMacSystemFont, sans-serif;
 }
+#guide h2 { margin: 0 0 8px; font-size: 1.08em; }
 #guide button + button { margin-top: 8px; }
 .guide-note { margin-left: 2px; }
 .option { margin-top: 12px; border-top: 1px solid #eaded7; padding-top: 11px; }

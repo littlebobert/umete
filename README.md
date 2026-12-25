@@ -15,7 +15,7 @@ Umete is a private Safari form filler for iPhone, iPad, and Mac. Complete a form
 - Matches fields locally using labels, names, placeholders, and `autocomplete` hints.
 - Skips ambiguous and sensitive fields, including passwords and payment details.
 - **Fill this form** never submits a form.
-- Works through a website for you: say what you need, and **Do it for me** presses the buttons in your own Safari while you watch, or **Guide me** points to what to press next. It leaves passwords, codes, and agreements to you, and asks before anything final.
+- **Umete Assist** works through a website for you: say what you need, and **Do it for me** presses the buttons in your own Safari while you watch, or **Guide me** points to what to press next. It leaves passwords, codes, and agreements to you, and asks before anything final.
 - Checks for signed macOS updates automatically with Sparkle.
 
 ## Privacy
@@ -42,9 +42,9 @@ The "OpenAI Decisions (your key)" option calls the same API directly with your o
 
 Only sanitized field descriptions are sent, whichever option you choose. Saved answers and values currently entered in the form never leave your device. Returned mappings are validated and applied locally.
 
-## Do it for me and Guide me
+## Umete Assist
 
-While one of these is on, for up to 30 minutes, Umete sends the text of each page in that tab, the names of its links, buttons, and fields, and what you asked for to an AI model that picks the next step. What you typed into fields, passwords, and saved answers aren't included, and email addresses and long numbers are taken out of the page's text, though other details a page shows about you stay in it.
+Umete Assist has two buttons: **Do it for me** and **Guide me**. While it is on, for up to 30 minutes, Umete sends the text of each page in that tab, the names of its links, buttons, and fields, and what you asked for to an AI model that picks the next step. What you typed into fields, passwords, and saved answers aren't included, and email addresses and long numbers are taken out of the page's text, though other details a page shows about you stay in it.
 
 The model runs in a secure hardware enclave operated by [Tinfoil](https://tinfoil.sh). Your device checks the enclave first, then encrypts each request to it, so neither Umete's server, which passes the requests on, nor Tinfoil can read them. If the check fails, nothing is sent.
 

@@ -293,6 +293,9 @@
   "badgeHasForm": {
     "message": "이 페이지에 양식이 있습니다. 한 번 채운 다음 Umete로 저장하세요."
   },
+  "assistName": {
+    "message": "Umete 어시스트"
+  },
   "guideStart": {
     "message": "안내받기"
   },
