@@ -1,6 +1,24 @@
 {
-  "originHash" : "e721da7f9826abdffcb6185e886155efa2514bd6234475f1afa893e29eb258d6",
+  "originHash" : "564b88ef3ec05b8067fcf43c5480e685119bb917b107c0e96d2a2fdae3e3e7d1",
   "pins" : [
+    {
+      "identity" : "encrypted-http-body-protocol",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/tinfoilsh/encrypted-http-body-protocol.git",
+      "state" : {
+        "revision" : "7e2f4f1b9a6fcff691954fcf3bc8dc1613e5b743",
+        "version" : "0.8.0"
+      }
+    },
+    {
+      "identity" : "openai-swift-fork",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/tinfoilsh/openai-swift-fork.git",
+      "state" : {
+        "revision" : "c8f838386296a0c47925f0cb833aef3031cffa45",
+        "version" : "0.0.15"
+      }
+    },
     {
       "identity" : "sparkle",
       "kind" : "remoteSourceControl",
@@ -8,6 +26,51 @@
       "state" : {
         "revision" : "79bc9e872948e47877e76f194cb0c8e0412b0b90",
         "version" : "2.9.5"
+      }
+    },
+    {
+      "identity" : "swift-asn1",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-asn1.git",
+      "state" : {
+        "revision" : "298eca20ac3bff311aea140d21ee221f1cc04460",
+        "version" : "1.8.1"
+      }
+    },
+    {
+      "identity" : "swift-crypto",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-crypto.git",
+      "state" : {
+        "revision" : "95ba0316a9b733e92bb6b071255ff46263bbe7dc",
+        "version" : "3.15.1"
+      }
+    },
+    {
+      "identity" : "swift-http-types",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-http-types",
+      "state" : {
+        "revision" : "622ede3abceeb0e842ff67f711a945042e6b911f",
+        "version" : "1.9.0"
+      }
+    },
+    {
+      "identity" : "swift-openapi-runtime",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-openapi-runtime",
+      "state" : {
+        "revision" : "b9ebb3f06f1dac717156a04f0919ad444cbcf8f5",
+        "version" : "1.13.4"
+      }
+    },
+    {
+      "identity" : "tinfoil-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/tinfoilsh/tinfoil-swift.git",
+      "state" : {
+        "revision" : "6f6977df89b7a570dbb1e0f0272ebea949cd64f3",
+        "version" : "0.9.0"
       }
     }
   ],

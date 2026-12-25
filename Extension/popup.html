@@ -28,6 +28,14 @@
         <button id="learn" type="button" data-i18n="learn">Remember my answers</button>
       </div>
 
+      <section id="guide" class="option" hidden>
+        <input id="guide-key" class="text-input" type="password" autocomplete="off" data-i18n-placeholder="guideKey" placeholder="Tinfoil API key (test build)" hidden>
+        <input id="guide-goal" class="text-input" type="text" enterkeyhint="go" data-i18n-placeholder="guideGoal" placeholder="What are you trying to do?">
+        <button id="guide-drive" type="button" class="primary" data-i18n="driveFromPopup">Do it for me</button>
+        <button id="guide-start" type="button" data-i18n="guideStart">Guide me</button>
+        <p class="option-note guide-note" data-i18n="guideNote">Umete reads each page in this tab until you press Stop, for up to 30 minutes.</p>
+      </section>
+
       <div id="activity" class="activity" hidden>
         <span class="spinner" aria-hidden="true"></span>
         <span id="activity-label" data-i18n="working">Working…</span>

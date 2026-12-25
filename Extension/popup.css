@@ -48,6 +48,20 @@ button.primary:hover:not(:disabled) { border-color: #8f1f34; background: #a8253e
 #status:empty { display: none; }
 #status.error { color: #a01f35; }
 .undo-button { margin-top: 8px; }
+.text-input {
+  width: 100%;
+  min-height: 36px;
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border: 1px solid #d8c8c0;
+  border-radius: 11px;
+  background: #fff;
+  color: #3b302b;
+  /* Under 16px, iOS zooms in on a field that's tapped. */
+  font: 16px -apple-system, BlinkMacSystemFont, sans-serif;
+}
+#guide button + button { margin-top: 8px; }
+.guide-note { margin-left: 2px; }
 .option { margin-top: 12px; border-top: 1px solid #eaded7; padding-top: 11px; }
 .option-row { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.35; cursor: pointer; }
 .option-row input { margin: 1px 0 0; flex: 0 0 auto; }
@@ -88,6 +102,7 @@ footer { display: flex; align-items: center; justify-content: flex-end; margin-t
   .get-started { border-color: #4b3f3a; background: #2c2522; color: #c8bab3; }
   .get-started h2 { color: #f7efeb; }
   .get-started p { color: #bdaea7; }
+  .text-input { border-color: #594943; background: #342b28; color: #f7efeb; }
   button { border-color: #594943; background: #342b28; color: #f7efeb; }
   button:hover:not(:disabled) { background: #3c312d; border-color: #755f56; }
   footer, .debug-log-panel { border-color: #4b3f3a; }

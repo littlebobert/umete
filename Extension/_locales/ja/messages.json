@@ -292,5 +292,167 @@
   },
   "badgeHasForm": {
     "message": "このページにはフォームがあります。一度入力してから、Umeteで保存してください。"
+  },
+  "guideStart": {
+    "message": "案内してもらう"
+  },
+  "guideStopGuiding": {
+    "message": "案内を終了"
+  },
+  "guideKey": {
+    "message": "Tinfoil APIキー（テスト版）"
+  },
+  "guideGoal": {
+    "message": "何をしたいですか？"
+  },
+  "guideNote": {
+    "message": "「終了」を押すまで最長30分間、このタブで開く各ページをUmeteが読み取ります。ページの文章はプライベートAIに送られますが、入力した内容は送られません。パスワードはご自身で入力し、送信や購入などの前には確認します。"
+  },
+  "guideStarting": { "message": "開始しています…" },
+  "guideNoBar": { "message": "このページではUmeteのバーを表示できませんでした。ページを再読み込みして、もう一度お試しください。" },
+  "guideNeedsAccess": {
+    "message": "すべてのWebサイトへのアクセスがないと、次のページでバーが表示されないことがあります。"
+  },
+  "guideReading": {
+    "message": "ページを読み取っています…"
+  },
+  "guideNothing": {
+    "message": "このページですることはありません。"
+  },
+  "guideShow": {
+    "message": "場所を見る"
+  },
+  "guideFill": {
+    "message": "入力"
+  },
+  "guideStop": {
+    "message": "終了"
+  },
+  "guideBack": {
+    "message": "前の手順"
+  },
+  "guideNext": {
+    "message": "次の手順"
+  },
+  "guideAgain": {
+    "message": "ページを読み直す"
+  },
+  "guideMinimize": {
+    "message": "小さくする"
+  },
+  "guideCareful": {
+    "message": "押す前によく確認してください。取り消せない場合があります。"
+  },
+  "guideGone": {
+    "message": "その項目はページにありません。↻を押すと読み直します。"
+  },
+  "guideChanged": {
+    "message": "ページが変わり続けています。↻を押すと読み直します。"
+  },
+  "guideNeedsKey": {
+    "message": "アドレスバーからUmeteを開き、Tinfoilのキーを追加してください。"
+  },
+  "guideFailed": {
+    "message": "このページを読み取れませんでした。↻を押すとやり直します。"
+  },
+  "guideFilled": {
+    "message": "入力した項目：$COUNT$件。先に進む前に確認してください。",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "guideFilledNone": {
+    "message": "このページに合う保存済みの回答はありません。"
+  },
+  "driveFromPopup": {
+    "message": "代わりにやってもらう"
+  },
+  "driveNeedsGoal": {
+    "message": "先に、何をしたいか入力してください。"
+  },
+  "driveStart": {
+    "message": "代わりにやる"
+  },
+  "drivePause": {
+    "message": "一時停止"
+  },
+  "drivePress": {
+    "message": "押す"
+  },
+  "driveFillIn": {
+    "message": "入力する"
+  },
+  "driveNo": {
+    "message": "自分でやる"
+  },
+  "driveCarryOn": {
+    "message": "続ける"
+  },
+  "driveDoing": {
+    "message": "Umeteが操作しています…"
+  },
+  "driveTyping": {
+    "message": "Umeteが「$TEXT$」と入力しています…",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "driveCounting": {
+    "message": "Umeteが「$LABEL$」を$NUMBER$にしています…",
+    "placeholders": {
+      "label": {
+        "content": "$1"
+      },
+      "number": {
+        "content": "$2"
+      }
+    }
+  },
+  "driveAskUnnamed": {
+    "message": "枠で囲まれたボタンを押しますか？先にページを確認してください。"
+  },
+  "driveWaiting": {
+    "message": "ページを待っています…"
+  },
+  "driveAsk": {
+    "message": "「$LABEL$」を押しますか？先にページを確認してください。",
+    "placeholders": {
+      "label": {
+        "content": "$1"
+      }
+    }
+  },
+  "driveAskFill": {
+    "message": "保存した情報を$SITE$に入力しますか？",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "driveYours": {
+    "message": "ここはご自身でお願いします。終わるとUmeteが続けます。"
+  },
+  "driveSecret": {
+    "message": "ここはご自身でお願いします。パスワードやコードはUmeteでは入力しません。入力が終わると続けます。"
+  },
+  "driveCaptcha": {
+    "message": "ここはご自身でお願いします。人による操作かを確認するページです。"
+  },
+  "driveRepeated": {
+    "message": "Umeteはすでにここを押しましたが、先に進めませんでした。ご自身でお試しください。"
+  },
+  "driveNothing": {
+    "message": "反応がありませんでした。ご自身で押してみてください。"
+  },
+  "driveDone": {
+    "message": "Umeteの操作はここまでです。続きをお願いします。"
+  },
+  "driveReady": {
+    "message": "よければ「続ける」を押してください。"
   }
 }

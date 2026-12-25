@@ -1,0 +1,159 @@
+// What Umete may press by itself when it drives (lib/guide.js), and where it stops for
+// the person. The model says which control comes next; these rules don't depend on it,
+// since what the model read was written by a website.
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.UmeDrive = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  const MAX_PRESSES = 25;
+
+  // Words on a control that sends, buys, agrees, ends or changes something. Too many
+  // are better than too few: the price of a wrong one is a tap.
+  const FINAL = [
+    /\b(?:submit|send|post|publish|order|buy|purchase|pay|payment|checkout|donate|transfer|withdraw|subscribe|unsubscribe|sign ?up|register|join|enrol?l|apply(?! (?:all )?filters?\b)|book|reserve|confirm|agree|accept|consent|allow|authori[sz]e|cancel|terminate|close (?:my )?account|deactivate|delete|remove|erase|reset|save|update|change|renew|upgrade|downgrade|call|dial|install|download|log ?out|sign ?out|place|complete|finish)\b/i,
+    /送信|送る|投稿|注文|購入|買う|支払|決済|課金|寄付|送金|振込|出金|登録|入会|加入|申込|申し込|申込み|応募|予約|確定|同意|承諾|承認|許可|解約|退会|解除|停止|取消|取り消|キャンセル|中止|削除|消去|初期化|リセット|保存|更新|変更|契約|発信|電話をかける|インストール|ダウンロード|ログアウト|サインアウト|完了|終了/,
+    /보내기|전송|제출|게시|주문|구매|결제|지불|송금|이체|기부|가입|등록|신청|지원하기|예약|확정|동의|수락|승인|허용|해지|탈퇴|해제|정지|취소|삭제|초기화|재설정|저장|업데이트|변경|계약|전화|설치|다운로드|로그아웃|완료|종료/,
+    /\b(?:absenden|senden|bestellen|kaufen|bezahlen|zahlen|abonnieren|registrieren|anmeldung abschließen|buchen|reservieren|bestätigen|zustimmen|akzeptieren|kündigen|stornieren|löschen|entfernen|speichern|ändern|abmelden)\b/i,
+    /提交|发送|發送|订购|訂購|下单|购买|購買|支付|付款|注册|註冊|申请|申請|预订|預訂|确认|確認する|同意|取消|删除|刪除|注销|註銷/
+  ];
+  const CODE = /one[- ]?time|verification code|security code|passcode|\b(?:otp|pin|cvc|cvv)\b|認証コード|認証番号|確認コード|確認番号|ワンタイム|暗証番号|セキュリティコード|画像認証|captcha|인증\s*(?:번호|코드)|일회용|비밀번호|验证码|驗證碼/i;
+  // Looking something up sends nothing about the person.
+  const SEARCH = /^\W*(?:search|find|look up|(?:show|see|view)(?: all)?(?: [\d.,]+\+?)? (?:results|properties|places|stays|homes|items)|apply (?:all )?filters?|検索|[\d,]+\s*件(?:の結果)?を(?:表示|見る)|結果を(?:表示|見る)|さがす|探す|검색|찾기|suchen|finden|搜索|搜尋|查找)/i;
+  const TERMS = /\b(?:terms|privacy|policy|newsletter)\b|規約|プライバシー|個人情報|約款|약관|개인정보|datenschutz|\bagb\b|条款|隐私|隱私/i;
+  const MAX_COUNT = 99;
+  const PRESSABLE = new Set(["button", "link", "tab", "menuitem", "option", "day"]);
+  const TYPED = new Set(["text", "search", "email", "tel", "url", "number", "date", "month", "text box"]);
+
+  function plain(text) {
+    return String(text ?? "").normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+  }
+
+  // One letter wrong, missing, extra or swapped with its neighbor counts as one.
+  function slips(a, b) {
+    const rows = [[...Array(b.length + 1).keys()]];
+    for (let i = 1; i <= a.length; i += 1) {
+      rows[i] = [i];
+      for (let j = 1; j <= b.length; j += 1) {
+        rows[i][j] = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) rows[i][j] = Math.min(rows[i][j], rows[i - 2][j - 2] + 1);
+      }
+    }
+    return rows[a.length][b.length];
+  }
+
+  /**
+   * Whether text is the person's own, from what they asked for: the only thing Umete
+   * types besides their saved answers, whatever a page got the model to say. A word
+   * they misspelled may come back spelled right.
+   */
+  function fromGoal(goal, text) {
+    const wanted = plain(goal);
+    const typed = plain(text);
+    if (!typed || typed.length > 100) return false;
+    if (wanted.includes(typed)) return true;
+    const words = wanted.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    return typed.split(/[^\p{L}\p{N}]+/u).filter(Boolean).every((word) => words.some((other) =>
+      word === other || (/^\p{L}{4,}$/u.test(word) && slips(word, other) <= (word.length >= 8 ? 2 : 1))));
+  }
+
+  /** What a step may type into a control of this kind, or "" for nothing. */
+  function typing(goal, kind, text) {
+    if (typeof text !== "string" || !TYPED.has(kind) || kind === "text box") return "";
+    // A date box takes one form only, which isn't how anyone writes a date.
+    if (kind === "date") return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
+    if (kind === "month") return /^\d{4}-\d{2}$/.test(text) ? text : "";
+    return fromGoal(goal, text) ? text.trim() : "";
+  }
+
+  /** Whether a box to tick is one they named, such as a filter, and no agreement. */
+  function namedBox(goal, label) {
+    const name = String(label ?? "").replace(/\s*[:：(（]\s*[\d,.]+.*$/su, "");
+    return !isFinal(label) && !TERMS.test(label) && fromGoal(goal, name);
+  }
+
+  function isFinal(label) {
+    const text = String(label || "").normalize("NFKC");
+    return FINAL.some((words) => words.test(text));
+  }
+
+  /**
+   * What to do about a step.
+   *
+   * control: kind, label, filled, disabled, as guide.js describes it to the model, and
+   *   secret (a password, a code or a card), external (tel:, mailto:, a download),
+   *   sends (it submits a form, or stands on a page that isn't a form but has been filled in),
+   *   holds (it has what the step would type), named (a box to tick that they named), value (a counter's number), byHand (they answered it themselves).
+   * page: signIn (the control is in a sign-in form), hasData (the person's details are in what it would send), login (a sign-in form
+   *   whose password they entered just now), saved (their saved details were filled in here), captcha.
+   * so far: presses, repeated (this control, on this same page, was pressed before),
+   *   fill ("yes", "no" or undefined: their answer about their saved details on this site).
+   *
+   * step.type is text the background script found in what they asked for (typing).
+   *
+   * step.set is the number a counter, a − and + with a number between, should show.
+   *
+   * Returns act: "press", "type", "count", "fill", "choose", "skip" (done already), "ask" (press after
+   * their OK), "ask-fill" or "yours" (only they can), with why.
+   */
+  function decide(step, control, page = {}, soFar = {}) {
+    if (!control) return { act: "yours", why: "no control" };
+    if ((soFar.presses || 0) >= MAX_PRESSES) return { act: "yours", why: "too many presses" };
+    if (control.secret || control.kind === "password" || (TYPED.has(control.kind) && CODE.test(control.label || ""))) {
+      return control.filled ? { act: "skip", why: "entered" } : { act: "yours", why: "secret" };
+    }
+    if (control.kind === "list") {
+      if (control.filled) return { act: "skip", why: "chosen" };
+      if (!step.choice || !(control.options || []).includes(step.choice)) return { act: "yours", why: "choice" };
+      return step.careful ? { act: "yours", why: "careful" } : { act: "choose", why: "from what they want" };
+    }
+    if (TYPED.has(control.kind)) {
+      // Their saved passwords fill the name along with the password.
+      if (page.signIn) return control.filled ? { act: "skip", why: "filled" } : { act: "yours", why: "secret" };
+      if (step.type && control.kind !== "text box" && !control.holds && !(control.filled && control.byHand)) {
+        if (control.disabled) return { act: "yours", why: "disabled" };
+        return soFar.repeated ? { act: "yours", why: "repeated" } : { act: "type", why: "from what they want" };
+      }
+      if (control.filled) return { act: "skip", why: "filled" };
+      // What to look for is theirs to say, and never a saved answer.
+      if (control.kind === "search") return { act: "yours", why: "typing" };
+      // A message is in their own words, never a saved answer.
+      if (control.kind === "text box") return { act: "yours", why: "typing" };
+      if (soFar.fill === "yes") return { act: "fill", why: "allowed here" };
+      return soFar.fill === "no" ? { act: "yours", why: "typing" } : { act: "ask-fill", why: "first time here" };
+    }
+    if (control.kind === "counter") {
+      if (!Number.isInteger(step.set) || step.set < 0 || step.set > MAX_COUNT) return { act: "yours", why: "how many" };
+      if (step.set === control.value) return { act: "skip", why: "set" };
+      if (step.careful) return { act: "yours", why: "careful" };
+      return soFar.repeated ? { act: "yours", why: "repeated" } : { act: "count", why: "from what they want" };
+    }
+    if ((control.kind === "checkbox" || control.kind === "radio") && control.named && !control.checked
+      && !control.required && !control.disabled && !step.careful && !soFar.repeated) return { act: "press", why: "named" };
+    // Boxes to tick are agreements and answers. Search fields and the rest are theirs too.
+    if (!PRESSABLE.has(control.kind)) {
+      return control.checked || control.filled ? { act: "skip", why: "done" } : { act: "yours", why: control.kind };
+    }
+    if (control.disabled) return { act: "yours", why: "disabled" };
+    if (control.external) return { act: "yours", why: "leaves the page" };
+    if (soFar.repeated) return { act: "yours", why: "repeated" };
+    if (page.captcha && control.sends) return { act: "yours", why: "captcha" };
+    if (!control.label) return { act: "ask", why: "no label" };
+    if (step.careful) return { act: "ask", why: "careful" };
+    if (isFinal(control.label)) return { act: "ask", why: "final" };
+    const looksUp = SEARCH.test(control.label) && !page.saved;
+    if (control.sends && page.hasData && !page.login && !looksUp) return { act: "ask", why: "sends details" };
+    return { act: "press", why: page.login && control.sends ? "sign in" : "simple" };
+  }
+
+  // Whether a page in a tab that isn't guided came of a link they just opened from one
+  // that is: where the link went, or a page it was sent on to from there.
+  function opened(link, page) {
+    if (!link || page.now - link.at > 15_000 || page.now < link.at) return false;
+    return Boolean(page.host) && page.host === link.to || Boolean(page.referrer) && page.referrer === link.from;
+  }
+
+  return { MAX_PRESSES, CODE, decide, fromGoal, isFinal, namedBox, opened, typing };
+});

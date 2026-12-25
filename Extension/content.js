@@ -1190,11 +1190,12 @@
   }
 
   // Fill, then the comboboxes it set aside, one at a time, then gender buttons.
-  async function fillAnswersAndOpenLists(savedEntries, diagnosticsEnabled = false) {
+  // `keep`: fields to leave as they are, whatever is saved for them.
+  async function fillAnswersAndOpenLists(savedEntries, diagnosticsEnabled = false, keep = null) {
     savedAddressCountries = savedEntries
       .filter((entry) => UmeMatcher.answerType(entry) === "address")
       .map((entry) => String(entry.value?.countryCode || "").toUpperCase());
-    const result = fillAnswers(savedEntries, diagnosticsEnabled);
+    const result = fillAnswers(savedEntries, diagnosticsEnabled, keep);
     const counts = { filled: result.filled, unmatched: result.unmatched, matchedButNotApplied: result.matchedButNotApplied, skippedDuplicates: result.skippedDuplicates };
     for (const { element, match } of result.setAside) {
       recordApplied(element, await applyWithOptionsOpen(element, match.value, match), counts);
@@ -1259,7 +1260,7 @@
     });
   }
 
-  function fillAnswers(savedEntries, diagnosticsEnabled = false) {
+  function fillAnswers(savedEntries, diagnosticsEnabled = false, keep = null) {
     const elements = eligibleElements();
     const countryCodeDiagnostics = [];
     const phoneDiagnostics = [];
@@ -1279,6 +1280,7 @@
       const repeatsLine2 = linePart === "addressLine2" && previousLinePart === "addressLine2"
         && !/(?:^| )address-line2(?: |$)/.test(String(element.autocomplete || "").toLowerCase());
       if (linePart) previousLinePart = linePart;
+      if (keep?.has(element)) continue;
       if (repeatsLine2) {
         intentionallySkipped.add(element);
         skippedDuplicates += 1;
@@ -1383,7 +1385,7 @@
     if (message?.type === "UME_PHONE_FIELDS") sendResponse({ fields: phoneFieldsNow() });
     // These may open comboboxes and wait for their lists, so they answer later.
     if (message?.type === "UME_FILL") {
-      fillAnswersAndOpenLists(message.answers || [], Boolean(message.diagnostics)).then(sendResponse, () => sendResponse(undefined));
+      fillAnswersAndOpenLists(message.answers || [], Boolean(message.diagnostics), message.keepTheirs ? globalThis.__umeAnsweredByHand : null).then(sendResponse, () => sendResponse(undefined));
       return true;
     }
     if (message?.type === "UME_APPLY_MAPPINGS") {

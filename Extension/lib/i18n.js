@@ -30,13 +30,17 @@
     return t(pluralKey(base, count), count, ...more);
   }
 
-  // Fills elements marked data-i18n (text) and data-i18n-aria-label.
+  // Fills elements marked data-i18n (text), data-i18n-aria-label, and
+  // data-i18n-placeholder.
   function localizeDocument(doc) {
     doc.querySelectorAll("[data-i18n]").forEach((element) => {
       element.textContent = t(element.dataset.i18n);
     });
     doc.querySelectorAll("[data-i18n-aria-label]").forEach((element) => {
       element.setAttribute("aria-label", t(element.dataset.i18nAriaLabel));
+    });
+    doc.querySelectorAll("[data-i18n-placeholder]").forEach((element) => {
+      element.placeholder = t(element.dataset.i18nPlaceholder);
     });
     const language = i18nAPI()?.getUILanguage?.();
     if (language) doc.documentElement.lang = language;

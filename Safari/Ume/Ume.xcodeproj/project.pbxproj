@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A30000010000000000000001 /* PageGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000020000000000000001 /* PageGuide.swift */; };
+		A30000030000000000000001 /* Tinfoil in Frameworks */ = {isa = PBXBuildFile; productRef = A30000050000000000000001 /* Tinfoil */; };
+		A30000060000000000000001 /* PageGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000020000000000000001 /* PageGuide.swift */; };
+		A30000070000000000000001 /* Tinfoil in Frameworks */ = {isa = PBXBuildFile; productRef = A30000080000000000000001 /* Tinfoil */; };
 		A10000010000000000000001 /* Stores.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000100000000000000001 /* Stores.swift */; };
 		A10000020000000000000001 /* Stores.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000100000000000000001 /* Stores.swift */; };
 		A10000030000000000000001 /* Stores.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000100000000000000001 /* Stores.swift */; };
@@ -106,6 +110,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A30000020000000000000001 /* PageGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageGuide.swift; sourceTree = "<group>"; };
 		A10000100000000000000001 /* Stores.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stores.swift; sourceTree = "<group>"; };
 		A10000110000000000000001 /* SettingsViewControllers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewControllers.swift; sourceTree = "<group>"; };
 		A10000120000000000000001 /* AboutPrivacyWindowControllers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutPrivacyWindowControllers.swift; sourceTree = "<group>"; };
@@ -164,11 +169,13 @@
 		D0A1D2FA301B98AE0082FD16 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				A30000030000000000000001 /* Tinfoil in Frameworks */,
 			);
 		};
 		D0A1D304301B98AE0082FD16 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				A30000070000000000000001 /* Tinfoil in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -214,6 +221,7 @@
 			children = (
 				D0A1D32B301B98AE0082FD16 /* Resources */,
 				D0A1D2DA301B98AE0082FD16 /* SafariWebExtensionHandler.swift */,
+				A30000020000000000000001 /* PageGuide.swift */,
 			);
 			path = "Shared (Extension)";
 			sourceTree = "<group>";
@@ -348,6 +356,9 @@
 			buildRules = (
 			);
 			name = "Ume Extension (iOS)";
+			packageProductDependencies = (
+				A30000050000000000000001 /* Tinfoil */,
+			);
 			productName = "Ume Extension (iOS)";
 			productReference = D0A1D2FD301B98AE0082FD16 /* Umete Extension.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -363,6 +374,9 @@
 			buildRules = (
 			);
 			name = "Ume Extension (macOS)";
+			packageProductDependencies = (
+				A30000080000000000000001 /* Tinfoil */,
+			);
 			productName = "Ume Extension (macOS)";
 			productReference = D0A1D307301B98AE0082FD16 /* Umete Extension.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -404,6 +418,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				A20000020000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */,
+				A30000040000000000000001 /* XCRemoteSwiftPackageReference "tinfoil-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = D0A1D2E0301B98AE0082FD16 /* Products */;
@@ -505,6 +520,7 @@
 			isa = PBXSourcesBuildPhase;
 			files = (
 				D0A1D319301B98AE0082FD16 /* SafariWebExtensionHandler.swift in Sources */,
+				A30000010000000000000001 /* PageGuide.swift in Sources */,
 				A10000030000000000000001 /* Stores.swift in Sources */,
 				A10000330000000000000001 /* CloudSync.swift in Sources */,
 			);
@@ -513,6 +529,7 @@
 			isa = PBXSourcesBuildPhase;
 			files = (
 				D0A1D31A301B98AE0082FD16 /* SafariWebExtensionHandler.swift in Sources */,
+				A30000060000000000000001 /* PageGuide.swift in Sources */,
 				A10000040000000000000001 /* Stores.swift in Sources */,
 				A10000340000000000000001 /* CloudSync.swift in Sources */,
 			);
@@ -687,7 +704,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Umete Extension";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_UmeKeychainAccessGroup = "$(AppIdentifierPrefix)com.justin.ume.shared";
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -723,7 +740,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Umete Extension";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_UmeKeychainAccessGroup = "$(AppIdentifierPrefix)com.justin.ume.shared";
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -856,7 +873,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = (
 					"-framework",
@@ -895,7 +912,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = (
 					"-framework",
@@ -1055,6 +1072,14 @@
 				version = 2.9.5;
 			};
 		};
+		A30000040000000000000001 /* XCRemoteSwiftPackageReference "tinfoil-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/tinfoilsh/tinfoil-swift.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.9.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1062,6 +1087,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A20000020000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */;
 			productName = Sparkle;
+		};
+		A30000050000000000000001 /* Tinfoil */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A30000040000000000000001 /* XCRemoteSwiftPackageReference "tinfoil-swift" */;
+			productName = Tinfoil;
+		};
+		A30000080000000000000001 /* Tinfoil */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A30000040000000000000001 /* XCRemoteSwiftPackageReference "tinfoil-swift" */;
+			productName = Tinfoil;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

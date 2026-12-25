@@ -292,5 +292,167 @@
   },
   "badgeHasForm": {
     "message": "This page has a form. Fill it once, then ask Umete to remember it."
+  },
+  "guideStart": {
+    "message": "Guide me"
+  },
+  "guideStopGuiding": {
+    "message": "Stop guiding"
+  },
+  "guideKey": {
+    "message": "Tinfoil API key (test build)"
+  },
+  "guideGoal": {
+    "message": "What are you trying to do?"
+  },
+  "guideNote": {
+    "message": "Umete reads each page in this tab until you press Stop, for up to 30 minutes. Page text goes to a private AI; what you type doesn't. It leaves passwords to you and asks before anything final."
+  },
+  "guideStarting": { "message": "Starting…" },
+  "guideNoBar": { "message": "Umete couldn't open its bar on this page. Reload the page, then try again." },
+  "guideNeedsAccess": {
+    "message": "Without access to all websites, the bar may not follow you to the next page."
+  },
+  "guideReading": {
+    "message": "Reading the page…"
+  },
+  "guideNothing": {
+    "message": "Nothing to do on this page."
+  },
+  "guideShow": {
+    "message": "Show me"
+  },
+  "guideFill": {
+    "message": "Fill"
+  },
+  "guideStop": {
+    "message": "Stop"
+  },
+  "guideBack": {
+    "message": "Previous step"
+  },
+  "guideNext": {
+    "message": "Next step"
+  },
+  "guideAgain": {
+    "message": "Read the page again"
+  },
+  "guideMinimize": {
+    "message": "Make smaller"
+  },
+  "guideCareful": {
+    "message": "Check this one before you press it. It may not be undoable."
+  },
+  "guideGone": {
+    "message": "That's no longer on the page. Press ↻ to read it again."
+  },
+  "guideChanged": {
+    "message": "The page keeps changing. Press ↻ to read it again."
+  },
+  "guideNeedsKey": {
+    "message": "Open Umete from the address bar and add your Tinfoil key."
+  },
+  "guideFailed": {
+    "message": "Umete couldn't read this page. Press ↻ to try again."
+  },
+  "guideFilled": {
+    "message": "Fields filled: $COUNT$. Check them before you go on.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "guideFilledNone": {
+    "message": "None of your saved answers fit this page."
+  },
+  "driveFromPopup": {
+    "message": "Do it for me"
+  },
+  "driveNeedsGoal": {
+    "message": "First say what you're trying to do."
+  },
+  "driveStart": {
+    "message": "Do it for me"
+  },
+  "drivePause": {
+    "message": "Pause"
+  },
+  "drivePress": {
+    "message": "Press it"
+  },
+  "driveFillIn": {
+    "message": "Fill in"
+  },
+  "driveNo": {
+    "message": "I'll do it"
+  },
+  "driveCarryOn": {
+    "message": "Carry on"
+  },
+  "driveDoing": {
+    "message": "Umete is doing this…"
+  },
+  "driveTyping": {
+    "message": "Umete is typing “$TEXT$”…",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "driveCounting": {
+    "message": "Umete is setting “$LABEL$” to $NUMBER$…",
+    "placeholders": {
+      "label": {
+        "content": "$1"
+      },
+      "number": {
+        "content": "$2"
+      }
+    }
+  },
+  "driveAskUnnamed": {
+    "message": "Press the highlighted button? Check the page first."
+  },
+  "driveWaiting": {
+    "message": "Waiting for the page…"
+  },
+  "driveAsk": {
+    "message": "Press “$LABEL$”? Check the page first.",
+    "placeholders": {
+      "label": {
+        "content": "$1"
+      }
+    }
+  },
+  "driveAskFill": {
+    "message": "Fill in your saved details on $SITE$?",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "driveYours": {
+    "message": "Your turn. Umete carries on when you're done."
+  },
+  "driveSecret": {
+    "message": "Your turn. Umete leaves passwords and codes to you, and carries on once they're in."
+  },
+  "driveCaptcha": {
+    "message": "Your turn. This page checks that you're a person."
+  },
+  "driveRepeated": {
+    "message": "Umete already pressed this here, and it led nowhere. Try it yourself."
+  },
+  "driveNothing": {
+    "message": "Nothing happened. Try pressing it yourself."
+  },
+  "driveDone": {
+    "message": "Umete has stopped here. Over to you."
+  },
+  "driveReady": {
+    "message": "Press Carry on when you're ready."
   }
 }

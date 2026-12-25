@@ -463,6 +463,73 @@
     });
   });
 
+  // "Guide me": a bar that says what each page wants, from page
+  // to page (lib/guide.js).
+  const guideSection = document.getElementById("guide");
+  const guideKey = document.getElementById("guide-key");
+  const guideGoal = document.getElementById("guide-goal");
+  const guideStart = document.getElementById("guide-start");
+  const guideDrive = document.getElementById("guide-drive");
+  const GUIDE_STATE_KEY = "ume-guide";
+  let guiding = false;
+  let guideTab = null;
+
+  async function loadGuideState() {
+    if (!api.scripting?.registerContentScripts) return;
+    const native = await sendNative({ type: "UME_GUIDE_STATE" });
+    const state = (await api.storage.session.get(GUIDE_STATE_KEY))[GUIDE_STATE_KEY];
+    // Guiding in another tab: here the button moves it to this one.
+    const tab = guideTab = await activeTab().catch(() => null);
+    const active = Boolean(state && state.until > Date.now() && state.tabs.includes(tab?.id));
+    // Without a key, or after Tinfoil refused it, the button takes one and starts again.
+    guiding = active && Boolean(native?.hasKey);
+    guideKey.hidden = Boolean(native?.hasKey);
+    guideGoal.value = active ? state.goal : "";
+    guideStart.textContent = t(guiding ? "guideStopGuiding" : "guideStart");
+    guideDrive.hidden = guiding;
+    guideSection.hidden = false;
+  }
+
+  // Both requests go out before anything is waited for. Safari's question about access
+  // can close the popup, and has to be asked straight from the press. This page can be
+  // read whatever the answer, and the pages after it as soon as Safari allows them.
+  async function startGuide(driving) {
+    if (!guideTab) throw new Error(t("errOpenWebPage"));
+    const starting = api.runtime.sendMessage({
+      type: "UME_GUIDE_START", tabId: guideTab.id, goal: guideGoal.value.trim(), driving, key: guideKey.value || undefined
+    });
+    const asking = api.permissions.request({ origins: ["*://*/*"] }).catch((error) => error.message);
+    show(t("guideStarting"));
+    const started = await starting;
+    if (!started?.ok) {
+      await loadGuideState();
+      throw new Error(started?.noBar ? t("guideNoBar") : started?.error || t("errCouldNotStart"));
+    }
+    show("");
+    const access = await asking;
+    await api.runtime.sendMessage({ type: "UME_GUIDE_LOG", event: `access to all websites: ${access}` });
+    if (access === true) window.close();
+    else show(t("guideNeedsAccess"), true);
+    await loadGuideState();
+  }
+
+  guideStart.addEventListener("click", () => {
+    const change = guiding
+      ? api.runtime.sendMessage({ type: "UME_GUIDE_STOP", reason: "from the popup" }).then(() => window.close())
+      : startGuide(false);
+    change.catch((error) => show(error.message || t("errCouldNotStart"), true));
+  });
+  guideDrive.addEventListener("click", () => {
+    if (!guideGoal.value.trim()) {
+      show(t("driveNeedsGoal"), true);
+      return guideGoal.focus();
+    }
+    startGuide(true)
+      .catch((error) => show(error.message || t("errCouldNotStart"), true));
+  });
+  guideGoal.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing && !guiding) guideDrive.click(); });
+  loadGuideState().catch(() => {});
+
   learnButton.addEventListener("click", learn);
   undoButton.addEventListener("click", undo);
   fillButton.addEventListener("click", fill);

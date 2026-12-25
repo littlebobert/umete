@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Midori Net: internet and mobile</title>
+<!-- Built as wide sites are: menus that open under the pointer, a couple of hundred links, and links that open a new tab. -->
+<style>body{font:15px/1.5 -apple-system,sans-serif;margin:0;color:#222}nav{display:flex;gap:28px;background:#0a4d3c;padding:14px 40px;color:#fff}nav>div{position:relative;cursor:default}nav a{color:#0a4d3c;display:block;padding:6px 14px;text-decoration:none}.menu{display:none;position:absolute;top:22px;left:-10px;background:#fff;border:1px solid #ccc;min-width:200px;z-index:5}main{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 30px;padding:30px 40px}h1{grid-column:1/-1}</style></head>
+<body><nav><strong>Midori Net</strong><div data-menu tabindex="0" role="button" aria-haspopup="true">Plans<div class="menu"><a href="#">Fibre</a><a href="#">Mobile</a></div></div><div data-menu tabindex="0" role="button" aria-haspopup="true">Support<div class="menu"><a href="#">Outages</a><a href="support.html" target="_blank" rel="noopener">Chat with an agent</a><a href="#">Forgotten ID</a></div></div><div>Account</div></nav>
+<main id="main"><h1>Internet and mobile for your home</h1></main>
+<script>
+const topics=["Router setup","Mail","Wi-Fi","Billing dates","Moving home","Speed test","Safety","Phone line","Points","TV"];
+for(let i=0;i<220;i++){const a=document.createElement("a");a.href="#";a.textContent=`${topics[i%10]}: article ${i+1}`;document.getElementById("main").append(a);}
+for(const m of document.querySelectorAll("[data-menu]")){m.addEventListener("mouseenter",()=>{m.lastElementChild.style.display="block"});m.addEventListener("mouseleave",()=>{m.lastElementChild.style.display="none"});}
+</script><script src="mock.js"></script></body></html>
