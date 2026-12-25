@@ -910,7 +910,9 @@
     const savedContext = contextText(saved);
     const fieldContext = contextText(field);
     const contextOverlap = overlap(savedContext, fieldContext);
-    total += contextOverlap * 40;
+    // Being on the same form backs up another clue. Alone it would put a name
+    // in "備考" just because both sit under one heading.
+    if (total > 0) total += contextOverlap * 40;
     if (savedContext && fieldContext && contextOverlap === 0 && overlap(nameText(saved), nameText(field)) >= 0.8) total -= 30;
     return total;
   }

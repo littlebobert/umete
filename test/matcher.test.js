@@ -1364,3 +1364,12 @@ test("an unlabeled email saved before Umete named them doesn't stop the next one
   const { answers } = rememberAnswers([old], [unlabeled("hana.sato@example.com", { name: "field_9" })]);
   assert.equal(answers.at(-1).label, "Email address");
 });
+
+test("sharing a form's heading isn't a match by itself", () => {
+  const section = "チャット受付";
+  const name = entry({ label: "お名前（漢字）", name: "name", autocomplete: "name", section, value: "田中花子" });
+  for (const label of ["備考（任意）", "ご要望（任意）", "部署", "Comments (optional)"]) {
+    assert.equal(bestMatch([name], entry({ label, section })), null, label);
+  }
+  assert.equal(bestMatch([name], entry({ label: "お名前", section })), name);
+});
