@@ -553,7 +553,12 @@
     if (reply?.stopped) return remove();
     if (!reply?.ok && driving) await setDriving(false);
     if (!ui) return;
-    if (!reply?.ok) return render(reply?.needsKey ? t("guideNeedsKey") : t("guideFailed"), reply?.needsKey ? "" : reply?.error || "");
+    if (!reply?.ok) {
+      const known = {
+        daily_limit_reached: "guideLimit", service_busy: "guideBusy", verification_required: TOUCH ? "guideVerifyHere" : "guideVerifyMac"
+      }[reply?.refusal];
+      return render(t(known || "guideFailed"), known ? "" : reply?.error || "");
+    }
     guide = reply.guide;
     render();
     // It may have moved on while the model read it.

@@ -7,8 +7,9 @@ import Tinfoil
 /// enclave Tinfoil runs, which is verified on this device first. What's typed into the
 /// page is never part of it (Extension/lib/guide.js).
 ///
-/// A test version: it goes straight to Tinfoil with a key pasted into the popup.
-/// For release it needs a relay that holds the key, as Sasu and Karui have.
+/// Requests go through Umete's server (backend/src/guide.js), which holds the Tinfoil key
+/// and counts them. Each is sealed to the enclave's own key first, so the server passes
+/// on what it can't read.
 enum PageGuide {
     static let model = "deepseek-v4-1-flash"
     #if os(macOS)
@@ -19,24 +20,31 @@ enum PageGuide {
     private static let maximumSteps = 5
 
     enum Failure: LocalizedError {
-        case unreadablePage, unreadableAnswer, refused(Int, String)
+        case unreadablePage, unreadableAnswer
+        /// What Umete's server says in X-Umete-Error, such as "daily_limit_reached".
+        case refused(Int, String)
         var errorDescription: String? {
             switch self {
             case .unreadablePage: "The page couldn't be read."
             case .unreadableAnswer: "The answer couldn't be read."
-            case .refused(let status, let message): "Tinfoil answered \(status). \(message)"
+            case .refused(let status, let message): "The server answered \(status). \(message)"
             }
         }
     }
 
+    /// The refusal of a device that isn't verified. The server takes requests only from
+    /// iPhones and iPads that passed App Attest, and the Macs they share a token with.
+    static let unverified = "verification_required"
+
     /// The guide for a page as guide.js described it: `page`, and `steps` of `say`,
     /// `control` (an index into the page's controls, or missing) and `careful`.
-    static func guide(page: [String: Any], goal: String, language: String, trail: [String], driving: Bool = false, key: String) async throws -> [String: Any] {
+    static func guide(page: [String: Any], goal: String, language: String, trail: [String], driving: Bool = false, token: String?) async throws -> [String: Any] {
         guard let controls = page["controls"] as? [[String: Any]], page["text"] is String else { throw Failure.unreadablePage }
         #if DEBUG
-        // Tries the bar without a key or a model: the page's first few controls.
-        if key == "demo" { return demo(controls: controls, driving: driving, goal: goal) }
+        // Tries the bar without a server or a model: the page's first few controls.
+        if goal.hasPrefix("demo") { return demo(controls: controls, driving: driving, goal: goal) }
         #endif
+        guard let token else { throw Failure.refused(401, unverified) }
         let body: [String: Any] = [
             "model": model,
             "messages": [
@@ -48,7 +56,7 @@ enum PageGuide {
             "max_tokens": 1200,
             "response_format": ["type": "json_object"]
         ]
-        let data = try await Route.shared.post(JSONSerialization.data(withJSONObject: body), key: key)
+        let data = try await Route.shared.post(JSONSerialization.data(withJSONObject: body), token: token)
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let message = (object["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any],
               let content = message["content"] as? String,
@@ -200,14 +208,15 @@ enum PageGuide {
     /// and afresh after anything goes wrong.
     private actor Route {
         static let shared = Route()
+        private static let relay = URL(string: ProcessInfo.processInfo.environment["UMETE_GUIDE_RELAY"] ?? "https://api.umete.jp/v1/guide")!
         private var connecting: Task<RouterHTTPClient, any Error>?
 
-        func post(_ body: Data, key: String) async throws -> Data {
+        func post(_ body: Data, token: String) async throws -> Data {
             let router = try await router()
             var request = URLRequest(url: router.baseURL.appendingPathComponent("v1/chat/completions"), timeoutInterval: 40)
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             request.httpBody = body
             let (data, response): (Data, HTTPURLResponse)
             do {
@@ -217,6 +226,7 @@ enum PageGuide {
                 await router.close()
                 throw error
             }
+            if let refusal = response.value(forHTTPHeaderField: "X-Umete-Error") { throw Failure.refused(response.statusCode, refusal) }
             guard 200..<300 ~= response.statusCode else {
                 let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
                 throw Failure.refused(response.statusCode, (object?["error"] as? [String: Any])?["message"] as? String ?? "")
@@ -226,7 +236,11 @@ enum PageGuide {
 
         private func router() async throws -> RouterHTTPClient {
             if let connecting { return try await connecting.value }
-            let task = Task { try await RouterHTTPClient(options: RouterOptions()) }
+            let task = Task { try await RouterHTTPClient(options: RouterOptions(
+                transport: .ehbp(proxyURL: Self.relay.appendingPathComponent("proxy")),
+                fetchAttestation: .relay(Self.relay),
+                fetchRouterAttestation: .relay(Self.relay)
+            )) }
             connecting = task
             do {
                 return try await task.value

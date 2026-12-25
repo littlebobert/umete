@@ -28,15 +28,30 @@
 		"ATTEST_APP_ID": "XDWKSAH7W3.com.justin.henry.ume.ios",
 		// Hard ceiling on total spend. At ~$0.002 per request this is ~$40/day.
 		"DAILY_GLOBAL_LIMIT": "20000",
-		"DECISIONS_MODEL": "gpt-6-luna"
+		"DECISIONS_MODEL": "gpt-6-luna",
+		// "Do it for me", counted apart from the matching above. Each page it reads or
+		// step it takes is a request, about $0.004; an errand takes 10 to 25.
+		// Only for an iPhone that passed App Attest and its Mac, together.
+		"DAILY_GUIDE_LIMIT": "150",
+		// About $20 a day.
+		"DAILY_GUIDE_GLOBAL_LIMIT": "5000"
 	},
-	// Secrets (set with `wrangler secret put`): OPENAI_API_KEY, HASH_SALT.
+	// Secrets (set with `wrangler secret put`): OPENAI_API_KEY, TINFOIL_API_KEY, HASH_SALT.
 	"ratelimits": [
 		{
 			"name": "BURST_LIMITER",
 			"namespace_id": "91003",
 			"simple": {
 				"limit": 20,
+				"period": 60
+			}
+		},
+		{
+			// "Do it for me" takes a step about every three seconds.
+			"name": "GUIDE_LIMITER",
+			"namespace_id": "91004",
+			"simple": {
+				"limit": 45,
 				"period": 60
 			}
 		}

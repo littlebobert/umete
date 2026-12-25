@@ -8,7 +8,8 @@ import Foundation
 /// the app attests once, and the server answers with two tokens: one for this device,
 /// which the extension sends with each request, and one for the person's Mac, shared
 /// through iCloud Keychain. Requests with a token have their own daily quota instead of
-/// the pool unverified devices share. Without one, matching still works.
+/// the pool unverified devices share. Without one, matching still works, but "Do it for
+/// me" and "Guide me" don't: the server takes those only from verified devices.
 enum ServiceAttestation {
     private static let baseURL = "https://api.umete.jp/v1/attest/"
     /// Tokens last 180 days; a new one is fetched well before that.
@@ -39,9 +40,8 @@ enum ServiceAttestation {
     }
 
     private static func refresh() async {
-        // Someone using their own key has no reason to contact Umete's server.
-        let provider = SettingsStore.load()?.provider ?? SafariWebExtensionHandlerProviders.default
-        guard !isRunning, provider == "umete", OnboardingStore.isComplete else { return }
+        // Whatever answers field matching: the guide always goes through Umete's server.
+        guard !isRunning, OnboardingStore.isComplete else { return }
 
         let now = Date()
         if let held = ServiceTokenStore.own, now.timeIntervalSince(held.issued) < renewalAge, held.expires > now {
@@ -60,10 +60,10 @@ enum ServiceAttestation {
             guard ServiceTokenStore.save(credential) else { throw StoreError.message("the token could not be saved") }
             ServiceTokenStore.share(credential, replacing: true)
             defaults.removeObject(forKey: lastFailureKey)
-            SupportDiagnostics.record("Verified this device for free AI matching.")
+            SupportDiagnostics.record("Verified this device for Umete's free service.")
         } catch {
             defaults.set(now, forKey: lastFailureKey)
-            SupportDiagnostics.record("Could not verify this device for free AI matching: \(error.localizedDescription)")
+            SupportDiagnostics.record("Could not verify this device for Umete's free service: \(error.localizedDescription)")
         }
     }
 

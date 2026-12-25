@@ -81,16 +81,9 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                     complete(context, ["ok": false, "error": error.localizedDescription])
                 }
             }
-        case "UME_GUIDE_STATE":
-            complete(context, ["ok": true, "hasKey": GuideKeyStore.load() != nil])
-        case "UME_GUIDE_SET_KEY":
-            complete(context, ["ok": GuideKeyStore.save(payload["key"] as? String ?? "")])
         case "UME_GUIDE_ASK":
-            guard let key = GuideKeyStore.load() else {
-                complete(context, ["ok": false, "needsKey": true])
-                return
-            }
             Task {
+                let token = ServiceTokenStore.current
                 do {
                     let guide = try await PageGuide.guide(
                         page: payload["page"] as? [String: Any] ?? [:],
@@ -98,13 +91,13 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                         language: payload["language"] as? String ?? "en",
                         trail: payload["trail"] as? [String] ?? [],
                         driving: payload["driving"] as? Bool ?? false,
-                        key: key
+                        token: token
                     )
                     complete(context, ["ok": true, "guide": guide])
-                } catch PageGuide.Failure.refused(401, _) {
-                    // A key that's wrong or was withdrawn: the popup asks for another.
-                    _ = GuideKeyStore.save("")
-                    complete(context, ["ok": false, "needsKey": true, "error": "Tinfoil refused the key."])
+                } catch PageGuide.Failure.refused(let status, let refusal) {
+                    // The app gets a new one when it next opens.
+                    if refusal == PageGuide.unverified, let token { ServiceTokenStore.discardOwn(token: token) }
+                    complete(context, ["ok": false, "refusal": refusal, "error": "\(status) \(refusal)"])
                 } catch {
                     complete(context, ["ok": false, "error": error.localizedDescription])
                 }

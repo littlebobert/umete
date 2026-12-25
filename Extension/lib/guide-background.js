@@ -86,11 +86,7 @@
     });
   }
 
-  async function start({ tabId, goal, driving, key }) {
-    if (key) {
-      const saved = await sendNative({ type: "UME_GUIDE_SET_KEY", key });
-      if (!saved?.ok) return { ok: false };
-    }
+  async function start({ tabId, goal, driving }) {
     await stop("started again");
     await api.storage.session.set({
       [STATE_KEY]: {
@@ -212,7 +208,7 @@
     const seconds = ((Date.now() - began) / 1000).toFixed(1);
     if (!result?.ok) {
       log(`page ${host}: no answer after ${seconds} s: ${result?.error || "nothing came back"}`);
-      return { ok: false, error: result?.error || "", needsKey: Boolean(result?.needsKey) };
+      return { ok: false, error: result?.error || "", refusal: result?.refusal || "" };
     }
     for (const step of result.guide.steps) {
       if (step.type === undefined) continue;

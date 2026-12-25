@@ -299,8 +299,8 @@
   "guideStopGuiding": {
     "message": "案内を終了"
   },
-  "guideKey": {
-    "message": "Tinfoil APIキー（テスト版）"
+  "guideBusy": {
+    "message": "Umeteの本日の上限に達しました。明日もう一度お試しください。"
   },
   "guideGoal": {
     "message": "何をしたいですか？"
@@ -349,8 +349,14 @@
   "guideChanged": {
     "message": "ページが変わり続けています。↻を押すと読み直します。"
   },
-  "guideNeedsKey": {
-    "message": "アドレスバーからUmeteを開き、Tinfoilのキーを追加してください。"
+  "guideVerifyHere": {
+    "message": "Umeteアプリを一度開くと使えるようになります。そのあと、もう一度お試しください。"
+  },
+  "guideVerifyMac": {
+    "message": "この機能を使うには、iPhoneまたはiPadでiCloud同期をオンにしてUmeteを一度開いてください。そのあと、このMacでもう一度お試しください。"
+  },
+  "guideLimit": {
+    "message": "本日の無料のページ読み取りの上限に達しました。日本時間の午前9時にリセットされます。"
   },
   "guideFailed": {
     "message": "このページを読み取れませんでした。↻を押すとやり直します。"

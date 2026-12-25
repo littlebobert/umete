@@ -1,6 +1,6 @@
 Umete fills web forms in Safari with answers you’ve already typed once.
 
-Fill in a form yourself, open Umete from Safari, and choose Remember my answers. Next time you see a form, choose Fill this form. Umete fills only when you ask, and never submits the form for you.
+Fill in a form yourself, open Umete from Safari, and choose Remember my answers. Next time you see a form, choose Fill this form. Umete fills only when you ask, and Fill this form never submits it for you.
 
 What it fills
 • Text fields, menus, checkboxes, radio buttons, and dates, including day, month, and year in separate fields
@@ -9,6 +9,9 @@ What it fills
 • Contacts like your doctors and an emergency contact, matched by specialty or relationship
 • Passport, frequent flyer, and membership numbers, only into fields that ask for them
 
+Do it for me
+Say what you need, like “find a hotel in Kyoto January 2 to 4,” and Umete works through the website in your own Safari while you watch, page after page. It leaves passwords, codes, and agreements to you, and asks before anything final. Prefer to press the buttons yourself? Guide me shows you what to press next. Free, with a daily limit.
+
 Matching that understands forms
 Umete matches fields on your iPhone using their labels, headings, and autocomplete hints. For fields it doesn’t recognize, it can ask an AI which of your saved answers fits. AI matching is free with a daily limit, with no API key or account needed, or you can use your own OpenAI or Anthropic key.
 
@@ -16,6 +19,7 @@ Private by design
 • Saved answers are encrypted with AES-GCM, with the key in your Keychain
 • Sync between iPhone, iPad, and Mac through your own iCloud, encrypted before upload
 • AI matching sees only descriptions of the fields, never your saved answers, the values in the form, your addresses, or your contacts’ names
+• Do it for me and Guide me read a page only while they’re on. The page’s text is encrypted to an AI in a secure enclave run by Tinfoil, designed so that neither we nor Tinfoil can read it
 • Passwords, card numbers, and security codes are never saved or filled
 • No account and no analytics
 

@@ -299,8 +299,8 @@
   "guideStopGuiding": {
     "message": "Stop guiding"
   },
-  "guideKey": {
-    "message": "Tinfoil API key (test build)"
+  "guideBusy": {
+    "message": "Umete has reached its limit for today. Try again tomorrow."
   },
   "guideGoal": {
     "message": "What are you trying to do?"
@@ -349,8 +349,14 @@
   "guideChanged": {
     "message": "The page keeps changing. Press ↻ to read it again."
   },
-  "guideNeedsKey": {
-    "message": "Open Umete from the address bar and add your Tinfoil key."
+  "guideVerifyHere": {
+    "message": "Open the Umete app once to turn this on, then try again."
+  },
+  "guideVerifyMac": {
+    "message": "To use this, open Umete on your iPhone or iPad once, with iCloud sync on. Then try again here."
+  },
+  "guideLimit": {
+    "message": "You've used today's free page reading. It resets at midnight UTC."
   },
   "guideFailed": {
     "message": "Umete couldn't read this page. Press ↻ to try again."

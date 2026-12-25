@@ -466,7 +466,6 @@
   // "Guide me": a bar that says what each page wants, from page
   // to page (lib/guide.js).
   const guideSection = document.getElementById("guide");
-  const guideKey = document.getElementById("guide-key");
   const guideGoal = document.getElementById("guide-goal");
   const guideStart = document.getElementById("guide-start");
   const guideDrive = document.getElementById("guide-drive");
@@ -476,15 +475,11 @@
 
   async function loadGuideState() {
     if (!api.scripting?.registerContentScripts) return;
-    const native = await sendNative({ type: "UME_GUIDE_STATE" });
     const state = (await api.storage.session.get(GUIDE_STATE_KEY))[GUIDE_STATE_KEY];
     // Guiding in another tab: here the button moves it to this one.
     const tab = guideTab = await activeTab().catch(() => null);
-    const active = Boolean(state && state.until > Date.now() && state.tabs.includes(tab?.id));
-    // Without a key, or after Tinfoil refused it, the button takes one and starts again.
-    guiding = active && Boolean(native?.hasKey);
-    guideKey.hidden = Boolean(native?.hasKey);
-    guideGoal.value = active ? state.goal : "";
+    guiding = Boolean(state && state.until > Date.now() && state.tabs.includes(tab?.id));
+    guideGoal.value = guiding ? state.goal : "";
     guideStart.textContent = t(guiding ? "guideStopGuiding" : "guideStart");
     guideDrive.hidden = guiding;
     guideSection.hidden = false;
@@ -496,7 +491,7 @@
   async function startGuide(driving) {
     if (!guideTab) throw new Error(t("errOpenWebPage"));
     const starting = api.runtime.sendMessage({
-      type: "UME_GUIDE_START", tabId: guideTab.id, goal: guideGoal.value.trim(), driving, key: guideKey.value || undefined
+      type: "UME_GUIDE_START", tabId: guideTab.id, goal: guideGoal.value.trim(), driving
     });
     const asking = api.permissions.request({ origins: ["*://*/*"] }).catch((error) => error.message);
     show(t("guideStarting"));

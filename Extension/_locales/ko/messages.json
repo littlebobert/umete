@@ -299,8 +299,8 @@
   "guideStopGuiding": {
     "message": "안내 종료"
   },
-  "guideKey": {
-    "message": "Tinfoil API 키(테스트 버전)"
+  "guideBusy": {
+    "message": "오늘 Umete의 한도에 도달했습니다. 내일 다시 시도하세요."
   },
   "guideGoal": {
     "message": "무엇을 하려고 하시나요?"
@@ -349,8 +349,14 @@
   "guideChanged": {
     "message": "페이지가 계속 바뀌고 있습니다. ↻를 누르면 다시 읽습니다."
   },
-  "guideNeedsKey": {
-    "message": "주소 막대에서 Umete를 열고 Tinfoil 키를 추가하세요."
+  "guideVerifyHere": {
+    "message": "Umete 앱을 한 번 열면 사용할 수 있습니다. 그런 다음 다시 시도하세요."
+  },
+  "guideVerifyMac": {
+    "message": "이 기능을 사용하려면 iPhone 또는 iPad에서 iCloud 동기화를 켜고 Umete를 한 번 여세요. 그런 다음 이 Mac에서 다시 시도하세요."
+  },
+  "guideLimit": {
+    "message": "오늘의 무료 페이지 읽기를 모두 사용했습니다. 한국 시간 오전 9시에 초기화됩니다."
   },
   "guideFailed": {
     "message": "이 페이지를 읽지 못했습니다. ↻를 누르면 다시 시도합니다."

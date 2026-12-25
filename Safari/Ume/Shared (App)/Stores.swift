@@ -174,32 +174,6 @@ enum SettingsStore {
     }
 }
 
-/// The Tinfoil key "Guide me" is tested with, pasted into the extension's popup. It
-/// stays on this device.
-enum GuideKeyStore {
-    private static let service = "com.justin.ume.guide-key"
-
-    static func load() -> String? {
-        var query = keychainQuery(service: service)
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
-        return String(decoding: data, as: UTF8.self)
-    }
-
-    /// An empty key takes the saved one away.
-    static func save(_ key: String) -> Bool {
-        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        var query = keychainQuery(service: service)
-        let removed = SecItemDelete(query as CFDictionary)
-        guard !key.isEmpty else { return removed == errSecSuccess || removed == errSecItemNotFound }
-        query[kSecValueData as String] = Data(key.utf8)
-        query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
-    }
-}
-
 /// What the free service issued this iPhone or iPad after App Attest: its own token,
 /// and one for the person's Mac. Both count against one daily quota.
 struct ServiceCredential: Codable {

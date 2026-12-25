@@ -5,7 +5,7 @@
 // autocomplete hints), never saved answers or values typed into a form. The
 // worker never logs or stores request content. The state it keeps is a per-day
 // request count keyed by a salted hash of the device ID or IP address, and salted
-// hashes of the tokens it has issued.
+// hashes of the tokens it has issued. "Do it for me" requests are sealed: see guide.js.
 //
 // Abuse: the device ID is whatever the client says, so on its own it stops nobody.
 // An iPhone can prove with App Attest that it is a real device running Umete, and
@@ -15,6 +15,8 @@
 
 import { verifyAttestation } from './attest.js';
 import { base64ToBytes, bytesToBase64URL } from './asn1.js';
+import { relayEnclaveAttestation, relayRouterAttestation, relaySealedRequest } from './guide.js';
+import { HttpError, JSON_HEADERS } from './http.js';
 
 const DECISIONS_URL = 'https://api.openai.com/v1/decisions';
 const MAX_BODY_BYTES = 128 * 1024;
@@ -31,21 +33,6 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const CHALLENGE_LIFETIME_S = 5 * 60;
 const TOKEN_LIFETIME_S = 180 * 86_400;
 const MAX_ATTESTATION_CHARS = 32 * 1024;
-
-const JSON_HEADERS = {
-  'Cache-Control': 'no-store',
-  'Content-Type': 'application/json; charset=utf-8',
-  'X-Content-Type-Options': 'nosniff',
-};
-
-class HttpError extends Error {
-  constructor(status, code, message, headers = {}) {
-    super(message);
-    this.status = status;
-    this.code = code;
-    this.headers = headers;
-  }
-}
 
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...headers } });
@@ -133,9 +120,9 @@ function clientIP(request) {
   return request.headers.get('CF-Connecting-IP') || 'unknown';
 }
 
-async function enforceBurstLimit(env, key) {
-  if (!env.BURST_LIMITER) return;
-  const result = await env.BURST_LIMITER.limit({ key });
+async function enforceBurstLimit(env, key, limiter = env.BURST_LIMITER) {
+  if (!limiter) return;
+  const result = await limiter.limit({ key });
   if (!result.success) throw new HttpError(429, 'rate_limited', 'Too many requests. Try again in a minute.', { 'Retry-After': '60' });
 }
 
@@ -171,6 +158,39 @@ async function enforceQuotas(env, request, device, grant, now) {
   }
   if (await increment(env.DB, day, 'global') > limit(env, 'DAILY_GLOBAL_LIMIT', 20_000)) throw atCapacity();
   return { remaining: Math.max(0, ownLimit - ownCount) };
+}
+
+// "Do it for me" is only for iPhones that passed App Attest and the Macs they share
+// with: what it asks is sealed, so the server couldn't tell a page from anything else
+// someone might want a free model for. It reads one page per request and takes many for
+// one errand, so it has counts of its own: using it up leaves field matching alone.
+async function enforceGuideQuotas(env, request, now) {
+  const grant = await verifiedGrant(env, request, now);
+  if (!grant) throw new HttpError(401, 'verification_required', 'Open Umete on your iPhone or iPad once to use this.', tierHeader(null));
+  await enforceBurstLimit(env, `guide:${grant}`, env.GUIDE_LIMITER);
+  const day = utcDay(now);
+  const headers = { 'Retry-After': String(secondsUntilNextUtcDay(now)), ...tierHeader(grant) };
+  const ownLimit = limit(env, 'DAILY_GUIDE_LIMIT', 150);
+  const ownCount = await increment(env.DB, day, `guide:${grant}`);
+  if (ownCount > ownLimit) {
+    throw new HttpError(429, 'daily_limit_reached', "You've used today's free page reading. It resets at midnight UTC.", headers);
+  }
+  if (await increment(env.DB, day, 'guide-global') > limit(env, 'DAILY_GUIDE_GLOBAL_LIMIT', 5_000)) {
+    throw new HttpError(429, 'service_busy', 'Umete has reached its limit for today. Try again tomorrow.', headers);
+  }
+  return { 'X-Umete-Remaining': String(ownLimit - ownCount), ...tierHeader(grant) };
+}
+
+async function handleGuide(request, env, deps) {
+  return relaySealedRequest(request, env, deps, () => enforceGuideQuotas(env, request, deps.now()));
+}
+
+// The app fetches these about once per launch, before it has anything to ask.
+function attestationRoute(relay) {
+  return async (request, env, deps) => {
+    await enforceBurstLimit(env, `guide-attestation:${clientIP(request)}`, env.GUIDE_LIMITER);
+    return relay(request, env, deps);
+  };
 }
 
 // Tells the app whether its token counted, so it can replace one that no longer does.
@@ -300,6 +320,13 @@ const POST_ROUTES = {
   '/v1/decisions': handleDecisions,
   '/v1/attest/challenge': handleChallenge,
   '/v1/attest/register': handleRegister,
+  '/v1/guide/proxy/v1/chat/completions': handleGuide,
+};
+
+const GET_ROUTES = {
+  '/v1/health': async () => json({ ok: true }),
+  '/v1/guide/router-attestation': attestationRoute(relayRouterAttestation),
+  '/v1/guide/.well-known/tinfoil-attestation': attestationRoute(relayEnclaveAttestation),
 };
 
 export async function handleRequest(request, env, deps = {}) {
@@ -308,7 +335,7 @@ export async function handleRequest(request, env, deps = {}) {
   const resolved = { ...deps, fetch: deps.fetch || ((url, init) => fetch(url, init)), now: deps.now || (() => new Date()) };
   const url = new URL(request.url);
   try {
-    if (url.pathname === '/v1/health' && request.method === 'GET') return json({ ok: true });
+    if (request.method === 'GET' && Object.hasOwn(GET_ROUTES, url.pathname)) return await GET_ROUTES[url.pathname](request, env, resolved);
     const handler = POST_ROUTES[url.pathname];
     if (handler) {
       if (request.method !== 'POST') throw new HttpError(405, 'method_not_allowed', 'Use POST.', { Allow: 'POST' });
@@ -317,7 +344,8 @@ export async function handleRequest(request, env, deps = {}) {
     throw new HttpError(404, 'not_found', 'Not found.');
   } catch (error) {
     if (error instanceof HttpError) {
-      return json({ error: error.code, message: error.message }, error.status, error.headers);
+      // The code is a header too, for a client that reads only sealed bodies.
+      return json({ error: error.code, message: error.message }, error.status, { 'X-Umete-Error': error.code, ...error.headers });
     }
     console.error(`umete-api error: ${error?.message || error}`);
     return json({ error: 'internal_error', message: 'Something went wrong.' }, 500);
