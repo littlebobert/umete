@@ -203,6 +203,15 @@
     return Boolean(element?.matches("input, select, textarea")) && !element.readOnly;
   }
 
+  // The heading of the row a box to fill in is in, where a site gives it no label of its own.
+  function headingOf(element) {
+    if (!isField(element) || element.matches("input[type=checkbox], input[type=radio], input[type=button], input[type=submit], input[type=reset], input[type=image]")) return "";
+    const cell = element.closest("dd, td");
+    let heading = cell?.previousElementSibling;
+    while (heading && !heading.matches("dt, th")) heading = heading.previousElementSibling;
+    return heading ? squash(ownText(heading), 40) : "";
+  }
+
   function labelOf(element) {
     if (counters.has(element)) return counters.get(element).name;
     if (holders.has(element)) {
@@ -222,7 +231,7 @@
       element.getAttribute("aria-label"),
       button ? element.value || element.alt : "",
       field ? [...(element.labels || [])].map(ownText).join(" ") : element.innerText,
-      element.getAttribute("placeholder"),
+      [headingOf(element), element.getAttribute("placeholder")].filter(Boolean).join(" "),
       element.getAttribute("title"),
       element.querySelector?.("img[alt]")?.alt,
       element.querySelector?.("[aria-label]")?.getAttribute("aria-label"),
@@ -936,6 +945,7 @@
   // What the rules need to know about a control that the model needn't.
   function facts(element) {
     const control = describe(element);
+    if (isField(element)) names.set(control, element.name);
     const plainLink = element.matches("a[href]") && /^https?:$/.test(element.protocol) && !element.hasAttribute("onclick");
     control.external = element.matches("a[href]") && (element.hasAttribute("download") || !/^(?:https?|javascript):$/.test(element.protocol));
     control.secret = element.type === "password" || /one-time-code|password|\bcc-/.test(element.autocomplete || "");
@@ -968,9 +978,11 @@
   }
 
   // This control on this state of this page, as a number that says nothing about either.
+  // Two boxes can look alike, such as where from and where to, so the site's own name for one counts.
+  const names = new WeakMap();
   function keyOf(control, wanted = "") {
     let hash = 0;
-    for (const character of `${location.host}${signature()}|${control.kind}|${control.label}${wanted === "" ? "" : `|${wanted}`}`) hash = (hash * 31 + character.codePointAt(0)) | 0;
+    for (const character of `${location.host}${signature()}|${control.kind}|${control.label}|${names.get(control) || ""}${wanted === "" ? "" : `|${wanted}`}`) hash = (hash * 31 + character.codePointAt(0)) | 0;
     return hash;
   }
 
