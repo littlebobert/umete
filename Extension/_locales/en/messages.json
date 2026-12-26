@@ -458,6 +458,17 @@
   "driveNothing": {
     "message": "Nothing happened. Try pressing it yourself."
   },
+  "driveAgain": {
+    "message": "No results. Trying “$TEXT$” next.",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "driveNoResults": {
+    "message": "No results. You could ask in other words."
+  },
   "driveFinished": {
     "message": "Done. Here’s what you asked for."
   },

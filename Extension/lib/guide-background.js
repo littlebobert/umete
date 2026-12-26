@@ -174,6 +174,11 @@
     return change(tab, (state) => {
       if (!state.driving || state.pressed.length >= UmeDrive.MAX_PRESSES) return false;
       state.pressed.push(message.key);
+      if (message.failed) state.tried = [...(state.tried || []), String(message.failed)];
+      // What a page of results is about, if this was typed into a box to search with.
+      if (message.typed) state.searched = message.search ? { text: String(message.typed), label: String(message.label) } : null;
+      // Nothing after a filter is the filter's doing, not the word's.
+      if (message.narrows) state.searched = null;
       const label = `"${String(message.label).slice(0, 60)}"`;
       const text = `"${String(message.typed).slice(0, 60)}"`;
       const done = message.typed ? (message.chosen ? `${text} was chosen in ${label}` : `${text} was typed into ${label}`)
@@ -218,6 +223,7 @@
     const own = UmeDrive.ownWords(state.goal, state.words);
     const pageLanguage = UmeDrive.pageLanguage(message.page?.language, message.page?.text);
     const words = state.words[pageLanguage] || [];
+    const tried = state.tried || [];
     const began = Date.now();
     const host = message.page?.host || "";
     const result = await sendNative({
@@ -227,7 +233,7 @@
       goal: state.goal,
       trail: state.trail,
       driving: state.driving,
-      words
+      words: UmeDrive.untried(words, tried)
     }).catch((error) => ({ ok: false, error: error.message }));
     const seconds = ((Date.now() - began) / 1000).toFixed(1);
     if (!result?.ok) {
@@ -243,12 +249,13 @@
         log(`page ${host}: left out text that isn't in what they asked for`);
         continue;
       }
-      const type = UmeDrive.pageWords(step.type, words, pageLanguage);
+      const type = UmeDrive.pageWords(step.type, words, pageLanguage, tried);
       if (type === step.type) continue;
       log(`page ${host}: typing their words in ${pageLanguage}`);
       step.say = String(step.say ?? "").replaceAll(step.type, type);
       step.type = type;
     }
+    if (result.guide.nothing) searchAgain(result.guide, state, message.page, words, pageLanguage, tried);
     log(`page ${host}: ${result.guide.steps.length} steps in ${seconds} s, ${message.page.controls.length} controls`);
     // Read again: guiding may have been stopped while the model thought.
     const now = await currentState();
@@ -257,6 +264,17 @@
       await api.storage.session.set({ [STATE_KEY]: now });
     }
     return { ok: true, guide: result.guide, own };
+  }
+
+  // A search that found nothing is tried again with another way sites write their words.
+  // Which one, and that it's done at all, isn't left to the model: it's the page's step.
+  function searchAgain(guide, state, page, words, language, tried) {
+    const next = state.driving && state.searched && UmeDrive.another(state.searched.text, words, language, tried);
+    log(`page ${page.host}: found nothing${next ? ", another word next" : ""}`);
+    if (!next) return;
+    const boxes = page.controls.map((control, index) => ({ ...control, index })).filter((control) => control.searches && !control.disabled);
+    const box = boxes.find((control) => control.label === state.searched.label) || boxes[0];
+    if (box) guide.steps = [{ say: "", control: box.index, careful: false, type: next.text, enter: true, failed: next.failed }];
   }
 
   // Umete's own Fill, from the bar: matched on this device only.

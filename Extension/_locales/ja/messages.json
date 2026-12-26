@@ -458,6 +458,17 @@
   "driveNothing": {
     "message": "反応がありませんでした。ご自身で押してみてください。"
   },
+  "driveAgain": {
+    "message": "見つかりませんでした。次は「$TEXT$」で探します。",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "driveNoResults": {
+    "message": "見つかりませんでした。別の言葉で頼んでみてください。"
+  },
   "driveFinished": {
     "message": "完了しました。ご希望のページです。"
   },

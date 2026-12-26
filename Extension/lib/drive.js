@@ -27,6 +27,8 @@
   const WAY_TO_SEARCH = /^\W*(?:search|find|look up)(?: by| for| in| with)?\b.{0,40}$|(?:検索|探|さが|調べ)(?:する|す|る)?$|(?:검색|찾기)$/iu;
   const TERMS = /\b(?:terms|privacy|policy|newsletter)\b|規約|プライバシー|個人情報|約款|약관|개인정보|datenschutz|\bagb\b|条款|隐私|隱私/i;
   const MAX_COUNT = 99;
+  // How many more times a search that found nothing is tried in other words.
+  const MAX_OTHERS = 2;
   const PRESSABLE = new Set(["button", "link", "tab", "menuitem", "option", "day"]);
   const TYPED = new Set(["text", "search", "email", "tel", "url", "number", "date", "month", "text box"]);
 
@@ -130,27 +132,78 @@
     return joined;
   }
 
+  // One way of writing a word, wherever it stands in a text. Kyoto isn't part of
+  // Kyotographie; 本棚 may have anything around it.
+  function wherever(way) {
+    const escaped = way.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const whole = /^\p{sc=Latin}/u.test(way) && /\p{sc=Latin}$/u.test(way);
+    return whole ? `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])` : escaped;
+  }
+
+  /** The words with the ways that found nothing left out, as long as others are left. */
+  function untried(words, tried = []) {
+    const failed = new Set(tried.map(plain));
+    return (words || []).map(([said, ...ways]) => {
+      const left = ways.filter((way) => !failed.has(plain(way)));
+      return [said, ...(left.length ? left : ways)];
+    });
+  }
+
   /**
    * Text to type, with their words as the page's language writes them. The model is given
    * these and told to use them, but often types the request's own word, which finds
    * nothing: 本棚 on a site in English. `words` are the ones translated for this language:
-   * each their own word, then how sites write it.
+   * each their own word, then how sites write it. `tried` are the ways that found nothing.
    */
-  function pageWords(text, words, language) {
-    let written = String(text ?? "");
+  function pageWords(text, words, language, tried = []) {
+    const before = String(text ?? "");
     const latin = LATIN.has(language);
-    for (const [said, ...ways] of [...(words || [])].sort((a, b) => b[0].length - a[0].length)) {
-      if (!said || !ways.length || ways.some((way) => plain(way) === plain(said))) continue;
-      const escaped = said.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      // Kyoto isn't part of Kyotographie; 本棚 may have anything around it.
-      const whole = /^\p{sc=Latin}/u.test(said) && /\p{sc=Latin}$/u.test(said);
-      written = written.replace(new RegExp(whole ? `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])` : escaped, "giu"), () => latin ? ` ${ways[0]} ` : ways[0]);
+    const failed = new Set(tried.map(plain));
+    const into = new Map();
+    for (const [at, [said, first, ...others]] of untried(words, tried).entries()) {
+      const ways = words[at].slice(1);
+      if (!said || !first || ways.some((way) => plain(way) === plain(said))) continue;
+      // What's written well already stays: "sofa bed" isn't "sofa" and a bed.
+      const all = [[said, first], [first, null], ...others.map((way) => [way, null]), ...ways.filter((way) => failed.has(plain(way)) && way !== first && !others.includes(way)).map((way) => [way, first])];
+      for (const [from, to] of all) if (!into.has(from.toLowerCase())) into.set(from.toLowerCase(), to);
     }
-    if (written === String(text ?? "")) return written;
+    if (!into.size) return before;
+    let changed = false;
+    // All in one go, longest first, so that nothing just written is read again.
+    let written = before.replace(new RegExp([...into.keys()].sort((a, b) => b.length - a.length).map(wherever).join("|"), "giu"), (found) => {
+      const to = into.get(found.toLowerCase());
+      if (to == null) return found;
+      changed = true;
+      return latin ? ` ${to} ` : to;
+    });
+    if (!changed) return before;
     // What held the words together, such as の, has no place between English ones.
     if (latin) written = written.replace(/(?<=^|\s)\p{sc=Hiragana}{1,2}(?=\s|$)/gu, " ").replace(/\s+/g, " ").trim();
     // Half in one language and half in another finds nothing either.
-    return latin && /[^\p{sc=Latin}\p{sc=Common}\p{sc=Inherited}]/u.test(written) ? text : written;
+    return latin && /[^\p{sc=Latin}\p{sc=Common}\p{sc=Inherited}]/u.test(written) ? before : written;
+  }
+
+  /**
+   * What to look for after a search for `text` found nothing: the same with one word
+   * written another way. The last word that has one goes first, being the thing itself in
+   * most languages: a white bookcase after a white bookshelf. Returns the way that
+   * failed and the new text, or null when it's time to hand over.
+   */
+  function another(text, words, language, tried = []) {
+    if (tried.length >= MAX_OTHERS) return null;
+    const failed = new Set(tried.map(plain));
+    let last = null;
+    for (const [, ...ways] of words || []) {
+      if (ways.filter((way) => !failed.has(plain(way))).length < 2) continue;
+      for (const way of ways) {
+        if (failed.has(plain(way))) continue;
+        const at = [...String(text ?? "").matchAll(new RegExp(wherever(way), "giu"))].at(-1);
+        const end = at ? at.index + at[0].length : 0;
+        if (at && (!last || end > last.end || (end === last.end && way.length > last.way.length))) last = { way, end };
+      }
+    }
+    const next = last && pageWords(text, words, language, [...tried, last.way]);
+    return next && plain(next) !== plain(text) ? { failed: last.way, text: next } : null;
   }
 
   /** What a step may type into a control of this kind, or "" for nothing. */
@@ -285,5 +338,5 @@
     return Boolean(page.host) && page.host === link.to || Boolean(page.referrer) && page.referrer === link.from;
   }
 
-  return { MAX_PRESSES, CODE, changesView, decide, fromGoal, isFinal, joinEnter, looksUp, namedBox, needsWords, opened, ownWords, pageLanguage, pageWords, searchBox, typing };
+  return { MAX_PRESSES, CODE, another, changesView, decide, fromGoal, isFinal, joinEnter, looksUp, namedBox, needsWords, opened, ownWords, pageLanguage, pageWords, searchBox, typing, untried };
 });

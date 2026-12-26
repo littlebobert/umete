@@ -458,6 +458,17 @@
   "driveNothing": {
     "message": "반응이 없습니다. 직접 눌러보세요."
   },
+  "driveAgain": {
+    "message": "결과가 없습니다. 다음은 “$TEXT$”(으)로 찾아볼게요.",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "driveNoResults": {
+    "message": "결과가 없습니다. 다른 말로 요청해 보세요."
+  },
   "driveFinished": {
     "message": "완료했습니다. 요청하신 페이지입니다."
   },

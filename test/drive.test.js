@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { MAX_PRESSES, changesView, decide, fromGoal, isFinal, joinEnter, namedBox, searchBox, opened, typing, needsWords, ownWords, pageWords, pageLanguage } = require("../Extension/lib/drive.js");
+const { another, MAX_PRESSES, changesView, decide, fromGoal, isFinal, joinEnter, namedBox, searchBox, opened, typing, untried, needsWords, ownWords, pageWords, pageLanguage } = require("../Extension/lib/drive.js");
 
 const act = (control, { step = {}, page, soFar } = {}) => decide(step, control, page, soFar).act;
 
@@ -285,6 +285,33 @@ test("an area with its usual rent beside it is still the one they named", () => 
   assert.equal(namedBox(own, "渋谷区 21.3万円"), false);
   // What costs them something is theirs to choose.
   for (const label of ["朝食付き +2,000円", "朝食付き 2,000円", "1LDK 14.7万円"]) assert.equal(namedBox(own, label), false, label);
+});
+
+test("a search that found nothing is tried with another way to write it", () => {
+  const shelf = [["白い", "white", "off-white"], ["本棚", "bookshelf", "bookcase", "shelving", "shelf"]];
+  assert.deepEqual(another("bookshelf", shelf, "en"), { failed: "bookshelf", text: "bookcase" });
+  assert.deepEqual(another("white bookshelf", shelf, "en"), { failed: "bookshelf", text: "white bookcase" });
+  assert.deepEqual(another("white bookcase", shelf, "en", ["bookshelf"]), { failed: "bookcase", text: "white shelving" });
+  // Twice, and then it's theirs.
+  assert.equal(another("shelving", shelf, "en", ["bookshelf", "bookcase"]), null);
+  // The model may have begun with another one.
+  assert.deepEqual(another("shelving", shelf, "en"), { failed: "shelving", text: "bookshelf" });
+  // The word before, when the last has no other way.
+  assert.deepEqual(another("white shelf", [["白い", "white", "off-white"], ["棚", "shelf"]], "en"), { failed: "white", text: "off-white shelf" });
+  assert.equal(another("Kyoto", [["京都", "Kyoto"]], "en"), null);
+  assert.equal(another("lamp", shelf, "en"), null);
+  assert.equal(another("bookshelf", [], "en"), null);
+  assert.deepEqual(another("京都 朝食", [["Kyoto", "京都"], ["breakfast", "朝食", "朝食付き"]], "ja"), { failed: "朝食", text: "京都 朝食付き" });
+  // One way inside another.
+  const sofa = [["ソファベッド", "sofa", "sofa bed", "sleeper sofa"]];
+  assert.deepEqual(another("sofa", sofa, "en"), { failed: "sofa", text: "sofa bed" });
+  assert.deepEqual(another("sofa bed", sofa, "en", ["sofa"]), { failed: "sofa bed", text: "sleeper sofa" });
+  // From then on the word that failed isn't typed again, whoever suggests it.
+  assert.equal(pageWords("本棚", shelf, "en", ["bookshelf"]), "bookcase");
+  assert.equal(pageWords("bookshelf", shelf, "en", ["bookshelf"]), "bookcase");
+  assert.equal(pageWords("sofa bed", sofa, "en", ["sofa"]), "sofa bed");
+  assert.deepEqual(untried(shelf, ["bookshelf"]), [["白い", "white", "off-white"], ["本棚", "bookcase", "shelving", "shelf"]]);
+  assert.deepEqual(untried([["京都", "Kyoto"]], ["Kyoto"]), [["京都", "Kyoto"]]);
 });
 
 test("their words are typed the way the page's language writes them", () => {

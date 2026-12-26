@@ -136,6 +136,8 @@ enum PageGuide {
     set it, where the page has a list, a choice or a button for it, even if another one is chosen now.
     - Choosing among results, such as hotels, products or times, is theirs: once the results are shown as they \
     wanted, give no steps, unless what they want says which one.
+    - If this page is what a search found and it says that's nothing, such as no results or 0 products, add \
+    "nothing": true beside "page", even if it suggests something else instead. Otherwise leave "nothing" out.
     - Don't log out, go back to the start, or follow advertisements.
     - Once the page is where they wanted to be, such as an open chat or the form they asked for, give no steps, \
     and let "page" say that they're there and what's left for them to do.
@@ -224,7 +226,11 @@ enum PageGuide {
             return result
         }
         let page = object["page"] as? String ?? ""
-        return page.isEmpty && steps.isEmpty ? nil : ["page": page, "steps": Array(steps)]
+        if page.isEmpty && steps.isEmpty { return nil }
+        var guide: [String: Any] = ["page": page, "steps": Array(steps)]
+        // A search that found nothing, for guide-background.js to try in other words.
+        if object["nothing"] as? Bool == true { guide["nothing"] = true }
+        return guide
     }
 
     #if DEBUG

@@ -102,3 +102,40 @@ test("typing with Enter reaches the page as one step, and the model is told of i
   assert.equal("type" in first, false);
   assert.match(guide.of("UME_GUIDE_ASK")[1].trail.at(-1), /"京都" was typed into "目的地"\. Then Enter was pressed in "目的地"\. Then "安い順" was chosen in "並び替え"\./);
 });
+
+test("a search that finds nothing is tried again in other words, twice at most", async () => {
+  const shop = { host: "shop.example", language: "en", title: "Results", text: "0 products", controls: [{ kind: "link", label: "Home" }, { kind: "search", label: "Search", searches: true }] };
+  const shelf = [["本棚", "bookshelf", "bookcase", "shelving", "shelf"]];
+  let nothing = false;
+  const guide = await guiding("本棚を探して", (message) => message.type === "UME_GUIDE_WORDS" ? { ok: true, words: shelf }
+    : { ok: true, guide: { page: "A shop.", steps: nothing ? [] : [{ say: "Type it", control: 1, type: "本棚" }], ...(nothing && { nothing }) } });
+  const next = async () => structuredClone((await guide.send({ type: "UME_GUIDE_ASK", page: shop, language: "ja-JP" })).guide.steps);
+  const typed = (step) => guide.send({ type: "UME_GUIDE_PRESSED", key: 1, label: "Search", typed: step.type, search: true, failed: step.failed });
+  const [first] = await next();
+  assert.equal(first.type, "bookshelf");
+  await typed(first);
+  nothing = true;
+  const [second] = await next();
+  assert.deepEqual(second, { say: "", control: 1, careful: false, type: "bookcase", enter: true, failed: "bookshelf" });
+  // The page read once more before it's typed: the same word, not the one after it.
+  assert.deepEqual(await next(), [second]);
+  await typed(second);
+  const [third] = await next();
+  assert.equal(third.type, "shelving");
+  await typed(third);
+  assert.deepEqual(await next(), []);
+  assert.deepEqual(structuredClone(guide.of("UME_GUIDE_ASK").at(-1).words), [["本棚", "shelving", "shelf"]]);
+});
+
+test("nothing after a filter, or a box that isn't for searching, brings no other word", async () => {
+  const words = [["本棚", "bookshelf", "bookcase"]];
+  const page = { host: "shop.example", language: "en", title: "", text: "0 products", controls: [{ kind: "search", label: "Search", searches: true }] };
+  for (const pressed of [{ typed: "bookshelf" }, { typed: "bookshelf", search: true, then: { label: "White", narrows: true } }]) {
+    const guide = await guiding("本棚を探して", (message) => message.type === "UME_GUIDE_WORDS" ? { ok: true, words } : { ok: true, guide: { page: "None.", steps: [], nothing: true } });
+    const { then, ...first } = pressed;
+    await guide.send({ type: "UME_GUIDE_ASK", page, language: "ja-JP" });
+    await guide.send({ type: "UME_GUIDE_PRESSED", key: 1, label: "Search", ...first });
+    if (then) await guide.send({ type: "UME_GUIDE_PRESSED", key: 2, ...then });
+    assert.equal((await guide.send({ type: "UME_GUIDE_ASK", page, language: "ja-JP" })).guide.steps.length, 0);
+  }
+});

@@ -378,6 +378,7 @@
     elements = visibleControls();
     choicesLeft = 200;
     described = elements.map(describe);
+    elements.forEach((element, at) => { if (canSearch(element)) described[at].searches = true; });
     return {
       host: location.host,
       language: document.documentElement.lang,
@@ -495,7 +496,7 @@
     if (!ui) return;
     const step = guide?.steps[index];
     ui.page.textContent = guide?.page || "";
-    ui.say.textContent = message || step?.say || (guide ? t(finished === guide ? "driveFinished" : "guideNothing") : t("guideReading"));
+    ui.say.textContent = message || step?.say || (guide ? t(guide.nothing ? "driveNoResults" : finished === guide ? "driveFinished" : "guideNothing") : t("guideReading"));
     if (!message && guide?.steps.length > 1) ui.say.textContent = `${index + 1}/${guide.steps.length}  ${ui.say.textContent}`;
     ui.careful.hidden = Boolean(message) || !step?.careful;
     note = note || turn?.note || "";
@@ -642,6 +643,7 @@
       return render(t(known || "guideFailed"), known ? "" : reply?.error || "");
     }
     guide = reply.guide;
+    for (const step of guide.steps) if (step.failed) step.say = t("driveAgain", step.type);
     own = reply.own;
     render();
     // It may have moved on while the model read it.
@@ -717,7 +719,7 @@
     } else if (step.enter) control.holds = fromGoal(own, element.value);
     if (control.kind === "checkbox" || control.kind === "radio") control.named = namedBox(own, control.label);
     control.searches = Boolean(step.enter) && canSearch(element);
-    const repeated = pressed.includes(keyOf(control, step.set ?? (control.kind === "list" ? step.choice : undefined)));
+    const repeated = pressed.includes(keyOf(control, step.set ?? (control.kind === "list" ? step.choice : step.failed ? step.type : undefined)));
     const entered = pressed.includes(keyOf(control, ENTER));
     const { act, why, enter } = decide(step, control, page, { presses: pressed.length, repeated, entered, fill: fillAnswer });
     log(`${act}: ${why}`);
@@ -728,7 +730,7 @@
     }
     if (act === "type") {
       wait("press", t("driveTyping", text));
-      return void (driveTimer = setTimeout(() => type(element, control, text, enter), 1000));
+      return void (driveTimer = setTimeout(() => type(element, control, text, enter, step.failed), 1000));
     }
     if (act === "enter") {
       wait("press", t("driveDoing"));
@@ -894,12 +896,14 @@
   }
 
   // Words from what they asked for, as if typed: many pages answer with suggestions.
-  async function type(element, control, text, enter) {
+  async function type(element, control, text, enter, failed) {
     clearTimeout(driveTimer);
     if (!ui || !driving) return;
     if (!element.isConnected || !visible(element) || describe(element).label !== control.label) return ask(true);
-    const key = keyOf(control);
-    const reply = await api.runtime.sendMessage({ type: "UME_GUIDE_PRESSED", key, label: control.label, typed: text }).catch(() => null);
+    const key = keyOf(control, failed ? text : undefined);
+    const reply = await api.runtime.sendMessage({
+      type: "UME_GUIDE_PRESSED", key, label: control.label, typed: text, search: canSearch(element), failed
+    }).catch(() => null);
     if (!ui || !driving) return;
     if (!reply?.ok) return wait("yours", t("driveYours"));
     pressed.push(key);
@@ -1011,7 +1015,7 @@
     // Still the button it was when it was chosen, or allowed.
     if (!element.isConnected || !visible(element) || describe(element).label !== control.label) return ask(true);
     const key = keyOf(control);
-    const reply = await api.runtime.sendMessage({ type: "UME_GUIDE_PRESSED", key, label: control.label }).catch(() => null);
+    const reply = await api.runtime.sendMessage({ type: "UME_GUIDE_PRESSED", key, label: control.label, narrows: control.kind === "checkbox" || control.kind === "radio" }).catch(() => null);
     if (!ui || !driving) return;
     if (!reply?.ok) return wait("yours", t("driveYours"));
     pressed.push(key);
