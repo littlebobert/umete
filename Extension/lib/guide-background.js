@@ -136,10 +136,15 @@
       delete state.opens;
       await api.storage.session.set({ [STATE_KEY]: state });
     }
+    // The page it was started on, by when that page came to be: each answer may be missed.
+    if (state.first == null) {
+      state.first = Number(message.page) || 0;
+      await api.storage.session.set({ [STATE_KEY]: state });
+    }
     log(`page ${message.host}: bar shown, background answered on try ${message.attempt}`);
     waiting.get(tab.id)?.();
     return {
-      active: true, driving: state.driving, goal: state.goal, own: UmeDrive.ownWords(state.goal, state.words), pressed: state.pressed, fillAnswer: state.fill[hostOf(tab)]
+      active: true, first: state.first === message.page, driving: state.driving, goal: state.goal, own: UmeDrive.ownWords(state.goal, state.words), pressed: state.pressed, fillAnswer: state.fill[hostOf(tab)]
     };
   }
 

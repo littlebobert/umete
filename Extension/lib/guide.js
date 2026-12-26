@@ -20,6 +20,7 @@
   const t = (key, ...values) => api.i18n.getMessage(key, values.map(String)) || key;
   const CONTROLS = "a[href], button, input, select, textarea, summary, [role=button], [role=link], [role=tab], [role=checkbox], [role=radio], [role=combobox], [role=menuitem], [role=menuitemradio], [role=option], [data-date], [onclick]";
   const NOT_FILLABLE = new Set(["button", "submit", "reset", "image", "checkbox", "radio", "password", "file", "range", "color", "search"]);
+  const TEXT_BOXES = "textarea, input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=image], [type=file], [type=range], [type=color])";
   const MAX_TEXT = 6000;
   const MAX_LABEL = 90;
   // iOS can take a moment to start the background script again, or miss a message.
@@ -68,6 +69,10 @@
   let fillAnswer;
   let driveTimer = null;
   let acting = false;
+  // It stopped driving by itself, for want of an answer or a page that holds still.
+  let stalled = false;
+  // When it last typed something, which a page may take seconds to answer.
+  let typedAt = 0;
   const typedHere = new WeakSet();
   // Boxes answered by hand, or chosen for what they want. Umete's Fill, which
   // runs beside this script (content.js), leaves them alone.
@@ -85,6 +90,8 @@
     if (!element.getClientRects().length) return false;
     const style = getComputedStyle(element);
     if (style.visibility !== "visible") return false;
+    // Kept for the page's own use, behind the button that opens the real one.
+    if (element.matches(TEXT_BOXES) && (element.closest("[aria-hidden=true]") || element.getBoundingClientRect().height < 8 || Number(style.opacity) < 0.1)) return false;
     if (style.opacity !== "0") return true;
     // A box a site draws itself, with the real one see-through on top.
     return element.matches("input[type=checkbox], input[type=radio]") && [...(element.labels || [])].some(visible);
@@ -116,6 +123,14 @@
     for (let inner = hit; inner?.shadowRoot && (inner = inner.shadowRoot.elementFromPoint(x, y)) && inner !== hit;) hit = inner;
     while (hit && hit !== holder) hit = hit.assignedSlot || hit.parentNode || hit.host;
     return Boolean(hit);
+  }
+
+  // A box without a name that another control lies on: that one is what's pressed.
+  function covered(element) {
+    if (!element.matches(TEXT_BOXES) || labelOf(element)) return false;
+    const box = element.getBoundingClientRect();
+    const over = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest(CONTROLS);
+    return Boolean(over) && over !== element && !over.contains(element);
   }
 
   // Numbers that could be a card or an account, and email addresses, aren't needed.
@@ -231,6 +246,11 @@
     }
     if (isDay(element)) return squash(element.getAttribute("aria-label") || element.closest("[role=gridcell]")?.getAttribute("aria-label")
       || element.dataset.date || element.innerText, MAX_LABEL);
+    // A calendar's 16 whose whole date is only on something inside it.
+    if (!isField(element) && /^\s*\d{1,2}\s*$/.test(element.innerText || "") && !element.hasAttribute("aria-label") && !element.hasAttribute("aria-labelledby")) {
+      const whole = element.querySelector("[aria-label]")?.getAttribute("aria-label") || "";
+      if (whole.length > 5 && new RegExp(`(?<!\\d)${Number(element.innerText)}(?!\\d)`).test(whole.normalize("NFKC"))) return squash(whole, MAX_LABEL);
+    }
     const named = (element.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)
       .map((id) => ownText(byID(element, id))).join(" ");
     const field = element.matches("input, select, textarea");
@@ -345,6 +365,7 @@
     holders = new WeakMap([...inside].filter(([, held]) => held.length > 1));
     const outer = shown.filter((element) => {
       if (groups.has(element)) return true;
+      if (covered(element)) return false;
       const holder = element.parentElement?.closest(CONTROLS);
       return !known.has(holder) || holders.has(holder);
     });
@@ -475,7 +496,7 @@
       fill: make("button", "", t("guideFill"), fill),
       back: make("button", "", "‹", () => go(index - 1)),
       next: make("button", "", "›", () => go(index + 1)),
-      again: make("button", "", "↻", () => ask(true)),
+      again: make("button", "", "↻", () => void again()),
       stop: make("button", "", t("guideStop"), stop)
     };
     parts.back.setAttribute("aria-label", t("guideBack"));
@@ -623,11 +644,22 @@
 
   // MARK: Asking
 
+  // ↻ goes on as before: driving, if that's what it was doing.
+  async function again() {
+    if (stalled) await setDriving(true);
+    ask(true);
+  }
+
+  async function stall() {
+    await setDriving(false);
+    stalled = true;
+  }
+
   async function ask(byHand) {
     if (asking || !ui) return;
     if (byHand) automaticAsks = 0;
     else if (++automaticAsks > MAX_AUTOMATIC_ASKS) {
-      if (driving) await setDriving(false);
+      if (driving) await stall();
       return render("", t("guideChanged"));
     }
     clearTimeout(driveTimer);
@@ -643,7 +675,7 @@
     asking = false;
     if (!ui) return;
     if (reply?.stopped) return remove();
-    if (!reply?.ok && driving) await setDriving(false);
+    if (!reply?.ok && driving) await stall();
     if (!ui) return;
     if (!reply?.ok) {
       const known = {
@@ -688,6 +720,7 @@
   async function setDriving(on) {
     clearTimeout(driveTimer);
     driving = on;
+    stalled = false;
     turn = null;
     ring(null);
     const reply = await api.runtime.sendMessage({ type: "UME_GUIDE_DRIVE", on }).catch(() => null);
@@ -715,9 +748,10 @@
     const element = elementOf(step);
     if (step.control == null) {
       // Something to know, such as an error, before the steps that do something.
-      if (step.careful || index >= guide.steps.length - 1) return wait("yours", t("driveReady"));
+      const last = index >= guide.steps.length - 1;
+      if (step.careful || (last && !index && Date.now() - typedAt > 10_000)) return wait("yours", t("driveReady"));
       turn = { act: "press", note: "" };
-      return void (driveTimer = setTimeout(advance, 3500));
+      return awaitPage(last ? 6000 : 3500, last ? () => wait("yours", t("driveReady")) : advance);
     }
     if (!element || describe(element).label !== described[step.control].label) return ask(false);
     const { control, page } = facts(element);
@@ -762,6 +796,18 @@
     if (act === "fill") return fillAndGoOn(element);
     if (act === "choose") return void choose(element, control, step.choice);
     wait("yours", t(why === "repeated" ? "driveRepeated" : why === "captcha" ? "driveCaptcha" : why === "secret" ? "driveSecret" : "driveYours"));
+  }
+
+  // What it says to do next may still be on its way, such as a suggestion to pick.
+  function awaitPage(longest, otherwise) {
+    const began = Date.now();
+    const look = () => {
+      if (!ui || !driving || asking) return;
+      if (signature() !== askedSignature) return void (driveTimer = setTimeout(() => ask(false), 600));
+      if (Date.now() - began >= longest) return otherwise();
+      driveTimer = setTimeout(look, 400);
+    };
+    driveTimer = setTimeout(look, 400);
   }
 
   // After something to read, or a box they'd rather leave, the next step;
@@ -928,6 +974,7 @@
     turn = { act: "press", note: t("driveWaiting") };
     render();
     const before = signature();
+    typedAt = Date.now();
     const date = control.kind === "date";
     acting = true;
     try {
@@ -979,7 +1026,9 @@
     const fields = [...(form ? form.querySelectorAll("input, select, textarea") : all(document, "input, select, textarea"))]
       .filter((field) => visible(field) && !["search", "button", "submit", "reset", "image", "hidden"].includes(field.type));
     // Not what they told Umete to look for, or what the site had ticked already.
-    const hasData = fields.some((field) => field.type === "checkbox" || field.type === "radio"
+    const saved = Boolean(filledSignature) || fillAnswer === "yes";
+    const search = !saved && onlySearches(form);
+    const hasData = fields.some((field) => !saved && onlySearches(field.form) ? false : field.type === "checkbox" || field.type === "radio"
       ? field.checked && !namedBox(own, labelOf(field)) && (!field.defaultChecked || answered.has(field))
       : field.value && (answered.has(field) || !fromGoal(own, field.value.split(/[,、，]/)[0])));
     // These send nothing when pressed, whatever the site had filled in: a box to type in, a
@@ -991,8 +1040,17 @@
     const passwords = fields.filter((field) => field.type === "password");
     const signIn = passwords.length === 1 && fields.length <= 4;
     const login = signIn && Boolean(passwords[0].value) && typedHere.has(passwords[0]);
-    const saved = Boolean(filledSignature) || fillAnswer === "yes";
-    return { control, page: { hasData, signIn, login, saved, captcha: captcha() } };
+    return { control, page: { hasData, signIn, login, saved, search, captcha: captcha() } };
+  }
+
+  // A form that looks something up and asks nothing about the person: where, when and how
+  // many, with a Search button. What the site had filled in, such as tonight, isn't theirs.
+  function onlySearches(form) {
+    if (!form || form.method !== "get") return false;
+    const parts = [...form.elements];
+    if (parts.some((part) => part.matches("textarea, input[type=password], input[type=email], input[type=tel], input[type=file]")
+      || /name|email|tel|address|postal|street|bday|\bcc-|password|one-time/.test(part.autocomplete || ""))) return false;
+    return parts.some((part) => part.type === "submit" && looksUp(labelOf(part)));
   }
 
   // One that's shown and that they haven't solved. Umete never touches it.
@@ -1220,19 +1278,28 @@
   }
 
   let greeting = false;
-  async function wake() {
+  async function wake(cameBack = false) {
     if (greeting) return;
     greeting = true;
     try {
       for (const [attempt, delay] of HELLO_DELAYS.entries()) {
         await new Promise((resolve) => setTimeout(resolve, delay));
-        const reply = await api.runtime.sendMessage({ type: "UME_GUIDE_HELLO", host: location.host, referrer: hostOf(document.referrer), attempt: attempt + 1 }).catch(() => null);
+        const reply = await api.runtime.sendMessage({
+          type: "UME_GUIDE_HELLO", host: location.host, referrer: hostOf(document.referrer), attempt: attempt + 1, page: performance.timeOrigin
+        }).catch(() => null);
         if (typeof reply?.active !== "boolean") continue;
         if (reply.active) {
+          const other = goal !== reply.goal;
           ({ goal, own, pressed, fillAnswer } = reply);
           driving = reply.driving;
-          // They went back by themselves, so they've taken over.
-          if (driving && (ui || performance.getEntriesByType("navigation")[0]?.type === "back_forward")) await setDriving(false);
+          stalled = false;
+          // They went back by themselves, so they've taken over. The page it was started on
+          // may be one they had gone back to before that, which says nothing.
+          const back = cameBack || (!ui && !reply.first && performance.getEntriesByType("navigation")[0]?.type === "back_forward");
+          if (driving && back) await setDriving(false);
+          // Started again, or this script was put in twice: the bar that's here goes on.
+          else if (ui && !asking && (other || !guide)) ask(true);
+          else if (ui) driveSoon();
         }
         if (reply.active && !ui) show();
         else if (!reply.active && ui) remove();
@@ -1251,8 +1318,8 @@
   window.visualViewport?.addEventListener("scroll", makeRoom);
   // Back and forward bring a page back as it was, bar and all, even if guiding ended.
   document.addEventListener("visibilitychange", () => { if (!document.hidden && !turn) driveSoon(); });
-  window.addEventListener("pageshow", (event) => { if (event.persisted) wake(); });
+  window.addEventListener("pageshow", (event) => { if (event.persisted) wake(true); });
 
-  globalThis.__umeGuide = { wake };
+  globalThis.__umeGuide = { wake: () => wake() };
   wake();
 })();

@@ -337,3 +337,15 @@ test("their words are typed the way the page's language writes them", () => {
   // Still nothing but their own words.
   assert.ok(fromGoal(ownWords("ベジタリアンラザニアのレシピを探して", { en: lasagna }), "vegetarian lasagna"));
 });
+
+test("in a form that only searches, nothing but Search sends anything, so nothing is asked", () => {
+  const page = { search: true, hasData: false };
+  for (const label of ["Where to?, Hotels near me", "16", "Done (2 nights)", "選択完了", "完了", "決定", "선택 완료", "Apply"]) {
+    assert.equal(act({ kind: "button", label, sends: true }, { page }), "press", label);
+  }
+  // Words that end or buy something still are, and so is finishing anywhere else.
+  for (const label of ["Book now", "予約を確定", "Complete booking", "登録完了へ進む", "Reserve", "Cancel"]) {
+    assert.equal(act({ kind: "button", label, sends: true }, { page }), "ask", label);
+  }
+  for (const label of ["選択完了", "確定", "Apply"]) assert.equal(act({ kind: "button", label, sends: true }), "ask", label);
+});

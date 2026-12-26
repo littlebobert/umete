@@ -481,21 +481,30 @@
     guiding = Boolean(state && state.until > Date.now() && state.tabs.includes(tab?.id));
     guideGoal.value = guiding ? state.goal : "";
     guideStart.textContent = t(guiding ? "guideStopGuiding" : "guideStart");
-    guideDrive.hidden = guiding;
+    // Once it's done, or only guiding, there may be something else to do for them.
+    guideDrive.hidden = guiding && state.driving;
     guideSection.hidden = false;
   }
 
   // Both requests go out before anything is waited for. Safari's question about access
   // can close the popup, and has to be asked straight from the press. This page can be
   // read whatever the answer, and the pages after it as soon as Safari allows them.
+  let starting = false;
   async function startGuide(driving) {
+    // A second press while the first is at work would start it over.
+    if (starting) return;
+    starting = true;
+    try { await startOnce(driving); } finally { starting = false; }
+  }
+
+  async function startOnce(driving) {
     if (!guideTab) throw new Error(t("errOpenWebPage"));
-    const starting = api.runtime.sendMessage({
+    const answer = api.runtime.sendMessage({
       type: "UME_GUIDE_START", tabId: guideTab.id, goal: guideGoal.value.trim(), driving
     });
     const asking = api.permissions.request({ origins: ["*://*/*"] }).catch((error) => error.message);
     show(t("guideStarting"));
-    const started = await starting;
+    const started = await answer;
     if (!started?.ok) {
       await loadGuideState();
       throw new Error(started?.noBar ? t("guideNoBar") : started?.error || t("errCouldNotStart"));
@@ -522,7 +531,13 @@
     startGuide(true)
       .catch((error) => show(error.message || t("errCouldNotStart"), true));
   });
-  guideGoal.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.isComposing && !guiding) guideDrive.click(); });
+  // Return does it for them. keyCode 229 is a Return that only picks what's being written,
+  // as in Japanese.
+  guideGoal.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    guideDrive.click();
+  });
   loadGuideState().catch(() => {});
 
   learnButton.addEventListener("click", learn);

@@ -233,6 +233,10 @@
     return text.length <= 60 && (ORDER.test(text) || WAY_TO_SEARCH.test(text)) && !isFinal(text) && !TERMS.test(text);
   }
 
+  // Closing a list or a calendar in a search form, which Japanese and Korean sites call
+  // finishing: nothing is sent until Search.
+  const PICKED = /^[^\p{L}\p{N}]*(?:選択(?:を)?\s*(?:完了|確定|決定)|完了|決定|確定|(?:선택\s*)?완료|적용|apply|confirm(?: dates)?)\s*(?:[(（].{0,20}[)）])?[^\p{L}\p{N}]*$/iu;
+
   function looksUp(label) {
     return SEARCH.test(label) && !isFinal(label);
   }
@@ -262,7 +266,7 @@
    *   sends (it submits a form, or stands on a page that isn't a form but has been filled in),
    *   holds (it has what the step would type or choose), searches (a box to search with: searchBox), named (a box to tick that they named), value (a counter's number), byHand (they answered it themselves).
    * page: signIn (the control is in a sign-in form), hasData (the person's details are in what it would send), login (a sign-in form
-   *   whose password they entered just now), saved (their saved details were filled in here), captcha.
+   *   whose password they entered just now), search (the control is in a form that only looks things up), saved (their saved details were filled in here), captcha.
    * so far: presses, repeated (this control, on this same page, was pressed before), entered (Enter was, in this box),
    *   fill ("yes", "no" or undefined: their answer about their saved details on this site).
    *
@@ -326,7 +330,7 @@
     if (page.captcha && control.sends) return { act: "yours", why: "captcha" };
     if (!control.label) return { act: "ask", why: "no label" };
     if (step.careful) return { act: "ask", why: "careful" };
-    if (isFinal(control.label)) return { act: "ask", why: "final" };
+    if (isFinal(control.label) && !(page.search && PICKED.test(control.label.normalize("NFKC")))) return { act: "ask", why: "final" };
     if (control.sends && page.hasData && !page.login && !(looksUp(control.label) && !page.saved)) return { act: "ask", why: "sends details" };
     return { act: "press", why: page.login && control.sends ? "sign in" : "simple" };
   }

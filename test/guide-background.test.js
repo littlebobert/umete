@@ -6,7 +6,7 @@ const vm = require("node:vm");
 const UmeDrive = require("../Extension/lib/drive.js");
 
 // The background script itself, with Safari and the app stood in for.
-async function guiding(goal, native, { driving = true } = {}) {
+async function guiding(goal, native, { driving = true, page } = {}) {
   const sent = [];
   let session = {};
   let listener;
@@ -28,7 +28,7 @@ async function guiding(goal, native, { driving = true } = {}) {
     },
     scripting: {
       getRegisteredContentScripts: async () => [], registerContentScripts: async () => {}, unregisterContentScripts: async () => {},
-      executeScript: async () => { send({ type: "UME_GUIDE_HELLO", host: "yado.example", attempt: 1 }); return [{}]; }
+      executeScript: async () => { send({ type: "UME_GUIDE_HELLO", host: "yado.example", attempt: 1, page }); return [{}]; }
     },
     tabs: { sendMessage: async () => {}, onRemoved: event, onUpdated: event }
   };
@@ -137,5 +137,17 @@ test("nothing after a filter, or a box that isn't for searching, brings no other
     await guide.send({ type: "UME_GUIDE_PRESSED", key: 1, label: "Search", ...first });
     if (then) await guide.send({ type: "UME_GUIDE_PRESSED", key: 2, ...then });
     assert.equal((await guide.send({ type: "UME_GUIDE_ASK", page, language: "ja-JP" })).guide.steps.length, 0);
+  }
+});
+
+test("knows the page it was started on from one they went back to later", async () => {
+  const guide = await guiding("hotel in Kyoto", () => typing("Kyoto"));
+  const hello = (page) => guide.send({ type: "UME_GUIDE_HELLO", host: "yado.example", attempt: 1, page });
+  // The page that answered first when it was started had no number, as `guiding` sends none.
+  assert.equal((await hello(222)).first, false);
+  const fresh = await guiding("hotel in Kyoto", () => typing("Kyoto"), { page: 111 });
+  // Asked again, since iOS may lose the answer, it says the same.
+  for (const [page, first] of [[111, true], [111, true], [222, false], [111, true]]) {
+    assert.equal((await fresh.send({ type: "UME_GUIDE_HELLO", host: "yado.example", attempt: 1, page })).first, first);
   }
 });
