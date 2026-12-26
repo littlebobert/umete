@@ -15,9 +15,10 @@
   }
 
   const api = browser;
-  const { decide, fromGoal, namedBox } = globalThis.UmeDrive;
+  const { decide, fromGoal, looksUp, namedBox, searchBox } = globalThis.UmeDrive;
+  const { dateLike, dateOrder, isDateBox } = globalThis.UmeDate;
   const t = (key, ...values) => api.i18n.getMessage(key, values.map(String)) || key;
-  const CONTROLS = "a[href], button, input, select, textarea, summary, [role=button], [role=link], [role=tab], [role=checkbox], [role=radio], [role=combobox], [role=menuitem], [role=option], [data-date], [onclick]";
+  const CONTROLS = "a[href], button, input, select, textarea, summary, [role=button], [role=link], [role=tab], [role=checkbox], [role=radio], [role=combobox], [role=menuitem], [role=menuitemradio], [role=option], [data-date], [onclick]";
   const NOT_FILLABLE = new Set(["button", "submit", "reset", "image", "checkbox", "radio", "password", "file", "range", "color", "search"]);
   const MAX_TEXT = 6000;
   const MAX_LABEL = 90;
@@ -34,6 +35,9 @@
   // Controls that hold several others, by what they hold, and those a full page had no room for.
   let holders = new WeakMap();
   const leftOut = new WeakSet();
+  // More than this many with the same name, such as each result's "Ask about this one", say
+  // no more than the first few do.
+  const MAX_ALIKE = 3;
   let ui = null;
   let guide = null;
   let index = 0;
@@ -75,6 +79,34 @@
     if (style.opacity !== "0") return true;
     // A box a site draws itself, with the real one see-through on top.
     return element.matches("input[type=checkbox], input[type=radio]") && [...(element.labels || [])].some(visible);
+  }
+
+  // Like querySelectorAll, but also into the parts some sites keep to themselves (open
+  // shadow roots), each in the place of what holds it.
+  function all(scope, selector) {
+    const into = (part) => part !== ui?.host && part.shadowRoot;
+    const parts = [...scope.querySelectorAll("*")];
+    const own = scope instanceof Element && into(scope) ? all(scope.shadowRoot, selector) : [];
+    if (!parts.some(into)) return [...own, ...scope.querySelectorAll(selector)];
+    return own.concat(parts.flatMap((part) => [...(part.matches(selector) ? [part] : []), ...(into(part) ? all(part.shadowRoot, selector) : [])]));
+  }
+
+  function byID(element, id) {
+    return element.getRootNode().getElementById?.(id) || document.getElementById(id);
+  }
+
+  function focused() {
+    let active = document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    return active;
+  }
+
+  // What's in front at a point, and whether that's in something, through shadow roots.
+  function inFront(holder, x, y) {
+    let hit = document.elementFromPoint(x, y);
+    for (let inner = hit; inner?.shadowRoot && (inner = inner.shadowRoot.elementFromPoint(x, y)) && inner !== hit;) hit = inner;
+    while (hit && hit !== holder) hit = hit.assignedSlot || hit.parentNode || hit.host;
+    return Boolean(hit);
   }
 
   // Numbers that could be a card or an account, and email addresses, aren't needed.
@@ -144,9 +176,9 @@
 
   function counterName({ group, less, more, input }, otherName) {
     const words = (text) => squash(text.replace(/[\d+＋−-]+/g, " "), 60);
-    const byID = [input, group].map((part) => (part?.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)
-      .map((id) => ownText(document.getElementById(id))).join(" ")).join(" ").trim();
-    const own = squash([...(input?.labels || [])].map(ownText).join(" "), 60) || input?.getAttribute("aria-label") || squash(byID, 60)
+    const named = [input, group].map((part) => (part?.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)
+      .map((id) => ownText(byID(part, id))).join(" ")).join(" ").trim();
+    const own = squash([...(input?.labels || [])].map(ownText).join(" "), 60) || input?.getAttribute("aria-label") || squash(named, 60)
       || group.getAttribute("aria-label") || words(textWithout(group, less, more));
     if (own) return own;
     let around = group.parentElement;
@@ -181,12 +213,12 @@
     }
     if (isDay(element)) return squash(element.getAttribute("aria-label") || element.closest("[role=gridcell]")?.getAttribute("aria-label")
       || element.dataset.date || element.innerText, MAX_LABEL);
-    const byID = (element.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)
-      .map((id) => ownText(document.getElementById(id))).join(" ");
+    const named = (element.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)
+      .map((id) => ownText(byID(element, id))).join(" ");
     const field = element.matches("input, select, textarea");
     const button = element.matches("input[type=button], input[type=submit], input[type=reset], input[type=image]");
     const candidates = [
-      byID,
+      named,
       element.getAttribute("aria-label"),
       button ? element.value || element.alt : "",
       field ? [...(element.labels || [])].map(ownText).join(" ") : element.innerText,
@@ -201,6 +233,25 @@
     return squash(candidates.find((text) => squash(text, 1)), MAX_LABEL);
   }
 
+  // Text boxes that take a date, with the date each held at first, whose form a new one
+  // takes. Told once, or a box would seem another one as soon as it's typed in.
+  const dates = new WeakMap();
+  function dateBox(element) {
+    if (!element.matches("input:not([type]), input[type=text], input[type=tel]") || element.readOnly) return null;
+    if (!dates.has(element)) {
+      const shown = element.value || "";
+      const hint = element.placeholder || "";
+      dates.set(element, isDateBox(shown, hint) ? { shown, hint } : null);
+    }
+    return dates.get(element);
+  }
+
+  // What to put in a box for what the step says to type.
+  function written(element, text) {
+    const box = dateBox(element);
+    return box ? dateLike(text, box.shown, box.hint, dateOrder(document.documentElement.lang, navigator.language)) : text;
+  }
+
   function kindOf(element) {
     if (counters.has(element)) return "counter";
     if (isDay(element)) return "day";
@@ -209,12 +260,15 @@
     if (element.matches("input")) {
       const type = (element.type || "text").toLowerCase();
       if (element.readOnly && !["checkbox", "radio", "password"].includes(type)) return "button";
-      return ["button", "submit", "reset", "image"].includes(type) ? "button" : type;
+      return ["button", "submit", "reset", "image"].includes(type) ? "button" : dateBox(element) ? "date" : type;
     }
     if (element.matches("a[href], [role=link]")) return "link";
-    return element.getAttribute("role") || "button";
+    const role = element.getAttribute("role") || "button";
+    return role === "menuitemradio" ? "radio" : role;
   }
 
+  const MAX_CHOICES = 60;
+  let choicesLeft = 0;
   function describe(element) {
     const kind = kindOf(element);
     const entry = { kind, label: masked(labelOf(element)) };
@@ -228,51 +282,64 @@
     // Some lists give even their "Please choose" a value.
     if (kind === "list" && element.selectedIndex <= 0 && /^\W*$|選択|選んで|お選び|select|choose|선택|wählen|选择|選擇/i.test(element.selectedOptions?.[0]?.text || "")) entry.filled = false;
     if (kind === "list" && element.options) {
-      entry.options = [...element.options].slice(0, 12).map((option) => squash(option.text, 30)).filter(Boolean);
+      const texts = [...element.options].map((option) => squash(option.text, 30)).filter(Boolean);
+      // A long one, such as every prefecture, whole only where there's room for it.
+      const whole = texts.length <= MAX_CHOICES && choicesLeft >= texts.length;
+      if (whole) choicesLeft -= texts.length;
+      entry.options = whole ? texts : texts.filter((text, at) => at < 12 || fromGoal(own, text)).slice(0, MAX_CHOICES);
     }
     return entry;
   }
 
   // What covers the page and has to be dealt with first: nothing behind it can be used.
   function modal() {
-    return [...document.querySelectorAll("[aria-modal=true], dialog[open]")].reverse().find((dialog) => {
+    return all(document, "[aria-modal=true], dialog[open]").reverse().find((dialog) => {
       if (!visible(dialog)) return false;
       const box = dialog.getBoundingClientRect();
       const [left, right] = [Math.max(0, box.left), Math.min(innerWidth, box.right)];
       const [top, bottom] = [Math.max(0, box.top), Math.min(innerHeight, box.bottom)];
       if (right - left < 40 || bottom - top < 40) return false;
-      return dialog.contains(document.elementFromPoint((left + right) / 2, top + (bottom - top) / 4));
+      return inFront(dialog, (left + right) / 2, top + (bottom - top) / 4);
     }) || null;
   }
 
   // Links are the ones to leave out when a page has too many controls, those of its
   // header and footer first.
   function visibleControls() {
-    const scope = modal() || document;
-    const found = [...scope.querySelectorAll(BUTTONS)].filter(visible).map(counterFrom).filter(Boolean);
+    const dialog = modal();
+    // A dialog drawn in a shadow root shows what the element around that holds.
+    const scope = dialog?.getRootNode().host || dialog || document;
+    const found = all(scope, BUTTONS).filter(visible).map(counterFrom).filter(Boolean);
     counters = new WeakMap(found.map((counter) => [counter.group, counter]));
     const groups = new Set(found.map(({ group }) => group));
-    const all = [...scope.querySelectorAll(groups.size ? `${CONTROLS}, div, span, li, fieldset, section, p, td` : CONTROLS)].filter((element) =>
+    const shown = all(scope, groups.size ? `${CONTROLS}, div, span, li, fieldset, section, p, td` : CONTROLS).filter((element) =>
       groups.has(element) || element.matches(CONTROLS) && ![...groups].some((group) => group.contains(element)) && element !== ui?.host && element.type !== "hidden" && visible(element)
       // Pages put dates on other things too, such as articles.
       && (isDay(element) || !element.matches("[data-date]") || element.matches(CONTROLS.replace(" [data-date],", ""))));
     // A link around a button, or the other way round, is one control. What holds several,
     // such as a menu's name with its links, is one of them, by its own words.
-    const known = new Set(all);
+    const known = new Set(shown);
     const inside = new Map();
-    for (const element of all) {
+    for (const element of shown) {
       const holder = element.parentElement?.closest(CONTROLS);
       if (known.has(holder)) inside.set(holder, [...(inside.get(holder) || []), element]);
     }
     holders = new WeakMap([...inside].filter(([, held]) => held.length > 1));
-    const outer = all.filter((element) => {
+    const outer = shown.filter((element) => {
       if (groups.has(element)) return true;
       const holder = element.parentElement?.closest(CONTROLS);
       return !known.has(holder) || holders.has(holder);
     });
     if (outer.length <= MAX_CONTROLS) return outer;
     const before = new Set(elements);
+    const alike = new Map();
     const rank = (element) => {
+      const label = labelOf(element);
+      const name = `${kindOf(element)}|${label}`;
+      alike.set(name, (alike.get(name) || 0) + 1);
+      if (!isDay(element) && alike.get(name) > MAX_ALIKE) return 3;
+      // What starts the search or puts the filters to use, often at the very end.
+      if (looksUp(label)) return 0;
       // What a press just brought up, such as a menu, is what it was pressed for.
       if (before.size && !before.has(element) && !leftOut.has(element)) return 0;
       if (isDay(element)) return 1;
@@ -298,6 +365,7 @@
 
   function readPage() {
     elements = visibleControls();
+    choicesLeft = 200;
     described = elements.map(describe);
     return {
       host: location.host,
@@ -575,7 +643,7 @@
     changeTimer = setTimeout(() => {
       if (!ui || asking || document.hidden) return;
       // Not under their fingers: a form often changes while it's being filled in.
-      if (driving && document.activeElement?.matches("input, select, textarea") && !turnIsOver()) return;
+      if (driving && focused()?.matches("input, select, textarea") && !turnIsOver()) return;
       if (signature() !== askedSignature) ask(false);
     }, CHANGE_MS);
   }
@@ -623,14 +691,24 @@
     }
     if (!element || describe(element).label !== described[step.control].label) return ask(false);
     const { control, page } = facts(element);
-    if (step.type) {
-      const [has, wanted] = [element.value || "", step.type].map((text) => text.normalize("NFKC").toLowerCase().trim());
-      control.holds = Boolean(has) && has.startsWith(wanted);
+    if (step.choice) {
+      // As the model was shown them, if they're still there.
+      const texts = [...(element.options || [])].map((option) => squash(option.text, 30));
+      control.options = (described[step.control].options || []).filter((text) => texts.includes(text));
+      control.holds = squash(element.selectedOptions?.[0]?.text, 30) === step.choice;
       control.byHand = answered.has(element);
     }
+    const text = step.type ? written(element, step.type) : "";
+    if (text) {
+      const [has, wanted] = [element.value || "", text].map((text) => text.normalize("NFKC").toLowerCase().trim());
+      control.holds = Boolean(has) && has.startsWith(wanted);
+      control.byHand = answered.has(element);
+    } else if (step.enter) control.holds = fromGoal(own, element.value);
     if (control.kind === "checkbox" || control.kind === "radio") control.named = namedBox(own, control.label);
-    const repeated = pressed.includes(keyOf(control, step.set));
-    const { act, why } = decide(step, control, page, { presses: pressed.length, repeated, fill: fillAnswer });
+    control.searches = Boolean(step.enter) && canSearch(element);
+    const repeated = pressed.includes(keyOf(control, step.set ?? (control.kind === "list" ? step.choice : undefined)));
+    const entered = pressed.includes(keyOf(control, ENTER));
+    const { act, why, enter } = decide(step, control, page, { presses: pressed.length, repeated, entered, fill: fillAnswer });
     log(`${act}: ${why}`);
     if (act === "skip") return advance();
     if (act === "press") {
@@ -638,8 +716,12 @@
       return void (driveTimer = setTimeout(() => press(element, control), 1300));
     }
     if (act === "type") {
-      wait("press", t("driveTyping", step.type));
-      return void (driveTimer = setTimeout(() => type(element, control, step.type), 1000));
+      wait("press", t("driveTyping", text));
+      return void (driveTimer = setTimeout(() => type(element, control, text, enter), 1000));
+    }
+    if (act === "enter") {
+      wait("press", t("driveDoing"));
+      return void (driveTimer = setTimeout(() => pressEnter(element, control), 1000));
     }
     if (act === "count") {
       wait("press", t("driveCounting", control.label, step.set));
@@ -648,14 +730,7 @@
     if (act === "ask") return wait("ask", control.label ? t("driveAsk", control.label) : t("driveAskUnnamed"));
     if (act === "ask-fill") return wait("ask-fill", t("driveAskFill", location.hostname));
     if (act === "fill") return fillAndGoOn(element);
-    if (act === "choose") {
-      element.value = [...element.options].find((option) => squash(option.text, 30) === step.choice).value;
-      acting = true;
-      answered.add(element);
-      for (const type of ["input", "change"]) element.dispatchEvent(new Event(type, { bubbles: true }));
-      acting = false;
-      return advance();
-    }
+    if (act === "choose") return void choose(element, control, step.choice);
     wait("yours", t(why === "repeated" ? "driveRepeated" : why === "captcha" ? "driveCaptcha" : why === "secret" ? "driveSecret" : "driveYours"));
   }
 
@@ -728,8 +803,87 @@
     driveTimer = setTimeout(advance, 700);
   }
 
+  async function choose(element, control, choice) {
+    const key = keyOf(control, choice);
+    const reply = await api.runtime.sendMessage({ type: "UME_GUIDE_PRESSED", key, label: control.label, typed: choice, chosen: true }).catch(() => null);
+    if (!ui || !driving) return;
+    if (!reply?.ok) return wait("yours", t("driveYours"));
+    pressed.push(key);
+    const before = signature();
+    acting = true;
+    answered.add(element);
+    const value = [...element.options].find((option) => squash(option.text, 30) === choice).value;
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(element, value);
+    for (const type of ["input", "change"]) element.dispatchEvent(new Event(type, { bubbles: true }));
+    acting = false;
+    // Many lists put themselves to use at once.
+    settle(before, advance);
+  }
+
+  // Goes on once the page has answered what was just typed or chosen, or doesn't.
+  function settle(before, otherwise) {
+    const began = Date.now();
+    const look = () => {
+      if (!ui || !driving || asking) return;
+      const changed = signature() !== before;
+      if (!changed && Date.now() - began < 2500) return void (driveTimer = setTimeout(look, 300));
+      // Suggestions, or a button that can be used now: the page is read again.
+      if (changed) return void (driveTimer = setTimeout(() => ask(true), 600));
+      otherwise();
+    };
+    clearTimeout(driveTimer);
+    driveTimer = setTimeout(look, 700);
+  }
+
+  // Stands for Enter among the presses so far.
+  const ENTER = "\n";
+
+  // A box to search with, in a form that asks for no more than a search does.
+  function canSearch(element) {
+    if (!element.matches("input")) return false;
+    const form = element.form;
+    return searchBox({
+      type: element.type, role: element.getAttribute("role"), label: labelOf(element), names: [element.name, element.id, form?.getAttribute("action")],
+      inSearch: Boolean(element.closest("[role=search], search")),
+      others: Boolean(form) && [...form.querySelectorAll("textarea, input[type=password], input[type=email], input[type=tel], input[type=file]")].some((field) => field !== element && visible(field))
+    });
+  }
+
+  // For a search with no button to press.
+  async function pressEnter(element, control) {
+    clearTimeout(driveTimer);
+    if (!ui || !driving) return;
+    if (!element.isConnected || !visible(element) || !canSearch(element)) return ask(true);
+    const key = keyOf(control, ENTER);
+    const reply = await api.runtime.sendMessage({ type: "UME_GUIDE_PRESSED", key, label: control.label, enter: true }).catch(() => null);
+    if (!ui || !driving) return;
+    if (!reply?.ok) return wait("yours", t("driveYours"));
+    pressed.push(key);
+    const before = look();
+    ring(null);
+    turn = { act: "press", note: t("driveWaiting") };
+    render();
+    acting = true;
+    try {
+      element.focus({ preventScroll: true });
+      const options = { bubbles: true, cancelable: true, composed: true, key: "Enter", code: "Enter", keyCode: 13, which: 13 };
+      const form = element.form;
+      // A key pressed by a script doesn't send a form by itself.
+      if (element.dispatchEvent(new KeyboardEvent("keydown", options)) && element.dispatchEvent(new KeyboardEvent("keypress", { ...options, charCode: 13 })) && form) {
+        const target = form.getAttribute("target");
+        if (target) form.setAttribute("target", "_self");
+        form.requestSubmit();
+        if (target) form.setAttribute("target", target);
+      }
+      element.dispatchEvent(new KeyboardEvent("keyup", options));
+    } finally {
+      acting = false;
+    }
+    expectChange(before);
+  }
+
   // Words from what they asked for, as if typed: many pages answer with suggestions.
-  async function type(element, control, text) {
+  async function type(element, control, text, enter) {
     clearTimeout(driveTimer);
     if (!ui || !driving) return;
     if (!element.isConnected || !visible(element) || describe(element).label !== control.label) return ask(true);
@@ -742,30 +896,28 @@
     turn = { act: "press", note: t("driveWaiting") };
     render();
     const before = signature();
+    const date = control.kind === "date";
     acting = true;
     try {
-      element.focus({ preventScroll: true });
+      // A date box would bring up its calendar, over the page.
+      if (!date) element.focus({ preventScroll: true });
       // Past any setter the page's framework put on the field, or it won't notice.
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(element, text);
       element.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, inputType: "insertText", data: text }));
       element.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, composed: true, key: text.slice(-1) }));
+      if (date) element.dispatchEvent(new Event("change", { bubbles: true }));
     } finally {
       acting = false;
     }
-    const began = Date.now();
-    const settle = () => {
-      if (!ui || !driving || asking) return;
-      const changed = signature() !== before;
-      if (!changed && Date.now() - began < 2500) return void (driveTimer = setTimeout(settle, 300));
-      // Suggestions, or a button that can be used now: the page is read again.
-      if (changed) return void (driveTimer = setTimeout(() => ask(true), 600));
+    // Long enough for the page to take in what was typed.
+    if (enter) return void (driveTimer = setTimeout(() => pressEnter(element, control), 700));
+    settle(before, () => {
       acting = true;
-      element.dispatchEvent(new Event("change", { bubbles: true }));
+      if (!date) element.dispatchEvent(new Event("change", { bubbles: true }));
       element.blur();
       acting = false;
       advance();
-    };
-    driveTimer = setTimeout(settle, 700);
+    });
   }
 
   function advance() {
@@ -788,7 +940,7 @@
     control.external = element.matches("a[href]") && (element.hasAttribute("download") || !/^(?:https?|javascript):$/.test(element.protocol));
     control.secret = element.type === "password" || /one-time-code|password|\bcc-/.test(element.autocomplete || "");
     const form = element.form || element.closest("form");
-    const fields = [...(form ? form.querySelectorAll("input, select, textarea") : document.querySelectorAll("input, select, textarea"))]
+    const fields = [...(form ? form.querySelectorAll("input, select, textarea") : all(document, "input, select, textarea"))]
       .filter((field) => visible(field) && !["search", "button", "submit", "reset", "image", "hidden"].includes(field.type));
     // Not what they told Umete to look for, or what the site had ticked already.
     const hasData = fields.some((field) => field.type === "checkbox" || field.type === "radio"
@@ -908,7 +1060,7 @@
 
   function turnIsOver() {
     const element = elementOf(guide?.steps[index]);
-    return !element || document.activeElement !== element;
+    return !element || focused() !== element;
   }
 
   function log(event) {
@@ -931,7 +1083,7 @@
     if (acting || event.target === ui?.host) return;
     noteNewTab(event);
     if (event.isTrusted && event.type !== "click") answered.add(event.composedPath()[0]);
-    if (event.isTrusted && event.type !== "click" && event.target.type === "password") typedHere.add(event.target);
+    if (event.isTrusted && event.type !== "click" && event.composedPath()[0].type === "password") typedHere.add(event.composedPath()[0]);
     const element = elementOf(guide?.steps[index]);
     if (!element) return;
     const touched = event.composedPath().includes(element) || [...(element.labels || [])].some((label) => event.composedPath().includes(label));
@@ -952,7 +1104,7 @@
     const step = guide.steps[index];
     driveTimer = setTimeout(() => {
       if (!ui || !driving || guide?.steps[index] !== step) return;
-      const active = document.activeElement;
+      const active = focused();
       // They're already in another field: that one's theirs too, then.
       if (active !== element && active?.matches("input, select, textarea")) return;
       if (typed && !element.value) return;
@@ -965,8 +1117,9 @@
   // They went to another step's field by themselves: that step, then.
   function noteFocus(event) {
     if (acting) return;
-    const at = guide ? guide.steps.findIndex((step) => elementOf(step) === event.target) : -1;
-    if (at >= 0 && at !== index && event.target.matches("input, select, textarea")) {
+    const field = event.composedPath()[0];
+    const at = guide ? guide.steps.findIndex((step) => elementOf(step) === field) : -1;
+    if (at >= 0 && at !== index && field.matches("input, select, textarea")) {
       clearTimeout(driveTimer);
       go(at);
       if (driving) turn = { act: "yours", note: t("driveYours") };

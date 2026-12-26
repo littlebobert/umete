@@ -13,7 +13,7 @@
   const LASTS_MS = 30 * 60_000;
   const TRAIL_LENGTH = 8;
   const BAR_WAIT_MS = 2500;
-  const PAGE_SCRIPTS = ["lib/drive.js", "lib/guide.js"];
+  const PAGE_SCRIPTS = ["lib/date.js", "lib/drive.js", "lib/guide.js"];
   const FILL_SCRIPTS = ["lib/matcher.js", "lib/dom.js", "lib/date.js", "lib/phone.js", "content.js"];
 
   const nativeAppIdentifier = api.runtime.getPlatformInfo().then(({ os }) =>
@@ -170,12 +170,14 @@
 
   // Counted before the press, since the page may be gone right after it.
   function pressed(message, tab) {
-    log(`page ${hostOf(tab)}: ${message.typed ? "typed" : "pressed"}`);
+    log(`page ${hostOf(tab)}: ${message.typed ? "typed" : message.enter ? "pressed Enter" : "pressed"}`);
     return change(tab, (state) => {
       if (!state.driving || state.pressed.length >= UmeDrive.MAX_PRESSES) return false;
       state.pressed.push(message.key);
       const label = `"${String(message.label).slice(0, 60)}"`;
-      const done = message.typed ? `"${String(message.typed).slice(0, 60)}" was typed into ${label}` : `${label} was pressed`;
+      const text = `"${String(message.typed).slice(0, 60)}"`;
+      const done = message.typed ? (message.chosen ? `${text} was chosen in ${label}` : `${text} was typed into ${label}`)
+        : message.enter ? `Enter was pressed in ${label}` : `${label} was pressed`;
       if (state.trail.length) state.trail[state.trail.length - 1] += ` Then ${done}.`;
     });
   }
@@ -230,6 +232,7 @@
       log(`page ${host}: no answer after ${seconds} s: ${result?.error || "nothing came back"}`);
       return { ok: false, error: result?.error || "", refusal: result?.refusal || "" };
     }
+    result.guide.steps = UmeDrive.joinEnter(result.guide.steps);
     for (const step of result.guide.steps) {
       if (step.type === undefined) continue;
       step.type = UmeDrive.typing(own, message.page.controls[step.control]?.kind, step.type);

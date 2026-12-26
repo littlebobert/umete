@@ -89,3 +89,16 @@ test("stopped while translating, it reads no page", async () => {
   assert.equal((await guide.send(ask)).stopped, true);
   assert.equal(guide.of("UME_GUIDE_ASK").length, 0);
 });
+
+test("typing with Enter reaches the page as one step, and the model is told of it", async () => {
+  const steps = (type) => ({ ok: true, guide: { page: "A search page.", steps: [{ say: "Type it", control: 0, type }, { say: "Press Enter", control: 0, enter: true }] } });
+  const guide = await guiding("hotel in Kyoto", (message) => message.type === "UME_GUIDE_WORDS" ? { ok: true, words: WORDS } : steps(message.trail.length ? "大阪" : "京都"));
+  assert.deepEqual(structuredClone((await guide.send(ask)).guide.steps), [{ say: "Type it", control: 0, type: "京都", enter: true }]);
+  await guide.send({ type: "UME_GUIDE_PRESSED", key: 1, label: "目的地", typed: "京都" });
+  await guide.send({ type: "UME_GUIDE_PRESSED", key: 2, label: "目的地", enter: true });
+  await guide.send({ type: "UME_GUIDE_PRESSED", key: 3, label: "並び替え", typed: "安い順", chosen: true });
+  // Text that isn't theirs still goes, whatever comes with it.
+  const [first] = (await guide.send(ask)).guide.steps;
+  assert.equal("type" in first, false);
+  assert.match(guide.of("UME_GUIDE_ASK")[1].trail.at(-1), /"京都" was typed into "目的地"\. Then Enter was pressed in "目的地"\. Then "安い順" was chosen in "並び替え"\./);
+});

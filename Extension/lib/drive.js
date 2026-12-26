@@ -22,6 +22,9 @@
   const CODE = /one[- ]?time|verification code|security code|passcode|\b(?:otp|pin|cvc|cvv)\b|認証コード|認証番号|確認コード|確認番号|ワンタイム|暗証番号|セキュリティコード|画像認証|captcha|인증\s*(?:번호|코드)|일회용|비밀번호|验证码|驗證碼/i;
   // Looking something up sends nothing about the person.
   const SEARCH = /^\W*(?:search|find|look up|(?:show|see|view)(?: all)?(?: [\d.,]+\+?)? (?:results|properties|places|stays|homes|items)|apply (?:all )?filters?|検索|[\d,]+\s*件(?:の結果)?を(?:表示|見る)|結果を(?:表示|見る)|さがす|探す|검색|찾기|suchen|finden|搜索|搜尋|查找)/i;
+  // An order to list things in, or a way to search: neither says anything about the person.
+  const ORDER = /^\W*(?:sort(?:ed)?(?: by)?\b.*|(?:price|cost|rating|distance|name|title|date)\b[\s:,(–—-]*(?:low|high|near|new|old|asc|desc|a ?(?:to|[-–]) ?z|z ?(?:to|[-–]) ?a)[\w\s)–—-]*|(?:lowest|highest|newest|oldest|nearest|cheapest|closest|latest)(?: (?:price|cost|rating|rated|distance))?(?: first)?|(?:most (?:recent|popular|relevant|liked|viewed|downloaded)|best (?:match|rated|selling)|top[- ]rated|relevance|popularity|recommended)(?: first)?)\W*$|順(?:に(?:並べ|表示).{0,6})?$|순$|^preis\b.*(?:auf|ab)steigend/iu;
+  const WAY_TO_SEARCH = /^\W*(?:search|find|look up)(?: by| for| in| with)?\b.{0,40}$|(?:検索|探|さが|調べ)(?:する|す|る)?$|(?:검색|찾기)$/iu;
   const TERMS = /\b(?:terms|privacy|policy|newsletter)\b|規約|プライバシー|個人情報|約款|약관|개인정보|datenschutz|\bagb\b|条款|隐私|隱私/i;
   const MAX_COUNT = 99;
   const PRESSABLE = new Set(["button", "link", "tab", "menuitem", "option", "day"]);
@@ -88,6 +91,18 @@
     return [goal, ...Object.values(words || {}).flat(2)].join("\n");
   }
 
+  // 渋谷区代々木 is 渋谷区 and 代々木: languages without spaces run words together.
+  function pieced(goal, typed) {
+    const text = typed.replace(/ /g, "");
+    if (!/^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}ー々]+$/u.test(text)) return false;
+    const words = String(goal ?? "").split("\n").slice(1).map(plain).filter(Boolean);
+    const ends = new Set([0]);
+    for (let at = 0; at < text.length; at += 1) {
+      if (ends.has(at)) for (const word of words) if (text.startsWith(word, at)) ends.add(at + word.length);
+    }
+    return ends.has(text.length);
+  }
+
   /**
    * Whether text is the person's own, from what they asked for (ownWords): the only
    * thing Umete types besides their saved answers, whatever a page got the model to
@@ -98,9 +113,21 @@
     const typed = plain(text);
     if (!typed || typed.length > 100) return false;
     if (wanted.includes(typed)) return true;
+    if (pieced(goal, typed)) return true;
     const words = wanted.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
     return typed.split(/[^\p{L}\p{N}]+/u).filter(Boolean).every((word) => words.some((other) =>
       word === other || (/^\p{L}{4,}$/u.test(word) && slips(word, other) <= (word.length >= 8 ? 2 : 1))));
+  }
+
+  /** Typing and then Enter in the same box is one step, though models often give two. */
+  function joinEnter(steps) {
+    const joined = [];
+    for (const step of steps) {
+      const last = joined[joined.length - 1];
+      if (step.enter && step.control != null && last?.control === step.control && last.type && (!step.type || step.type === last.type)) last.enter = true;
+      else joined.push(step);
+    }
+    return joined;
   }
 
   /** What a step may type into a control of this kind, or "" for nothing. */
@@ -114,8 +141,31 @@
 
   /** Whether a box to tick is one they named, such as a filter, and no agreement. */
   function namedBox(goal, label) {
-    const name = String(label ?? "").replace(/\s*[:：(（]\s*[\d,.]+.*$/su, "");
+    const name = String(label ?? "").replace(/\s*[:：(（]\s*[\d,.]+.*$/su, "")
+      .replace(/\s*\d[\d,.]*\s*(?:products?|items?|results?|件|個|개).*$/su, "");
     return !isFinal(label) && !TERMS.test(label) && fromGoal(goal, name);
+  }
+
+  /** Whether choosing this one of several only changes how things are listed or looked up. */
+  function changesView(label) {
+    const text = String(label || "").normalize("NFKC").trim();
+    return text.length <= 60 && (ORDER.test(text) || WAY_TO_SEARCH.test(text)) && !isFinal(text) && !TERMS.test(text);
+  }
+
+  function looksUp(label) {
+    return SEARCH.test(label) && !isFinal(label);
+  }
+
+  /**
+   * Whether a box is one to search with, where Enter looks something up. box: type, role,
+   * label, names (what the page's code calls it and where its form goes), inSearch (in a
+   * part of the page marked as a search), others (its form asks for more than a search does).
+   */
+  function searchBox({ type, role, label, names = [], inSearch, others }) {
+    if (others || TERMS.test(label || "") || isFinal(label)) return false;
+    if (type === "search" || role === "searchbox" || inSearch) return true;
+    if (/\b(?:search|find|look up|keywords?)\b|検索|さがす|探す|キーワード|검색|찾기|\bsuchen?\b|搜索|搜尋|查找/i.test(label || "")) return true;
+    return names.some((name) => /(?:^|[^a-z])(?:q|search|query|keywords?)(?:[^a-z]|$)/i.test(String(name || "").replace(/([a-z])([A-Z])/g, "$1 $2")));
   }
 
   function isFinal(label) {
@@ -129,18 +179,20 @@
    * control: kind, label, filled, disabled, as guide.js describes it to the model, and
    *   secret (a password, a code or a card), external (tel:, mailto:, a download),
    *   sends (it submits a form, or stands on a page that isn't a form but has been filled in),
-   *   holds (it has what the step would type), named (a box to tick that they named), value (a counter's number), byHand (they answered it themselves).
+   *   holds (it has what the step would type or choose), searches (a box to search with: searchBox), named (a box to tick that they named), value (a counter's number), byHand (they answered it themselves).
    * page: signIn (the control is in a sign-in form), hasData (the person's details are in what it would send), login (a sign-in form
    *   whose password they entered just now), saved (their saved details were filled in here), captcha.
-   * so far: presses, repeated (this control, on this same page, was pressed before),
+   * so far: presses, repeated (this control, on this same page, was pressed before), entered (Enter was, in this box),
    *   fill ("yes", "no" or undefined: their answer about their saved details on this site).
    *
    * step.type is text the background script found in what they asked for (typing).
    *
    * step.set is the number a counter, a − and + with a number between, should show.
    *
-   * Returns act: "press", "type", "count", "fill", "choose", "skip" (done already), "ask" (press after
-   * their OK), "ask-fill" or "yours" (only they can), with why.
+   * step.enter: press Enter once it's typed, for a search with no button.
+   *
+   * Returns act: "press", "type" (and with enter, Enter after it), "enter", "count", "fill", "choose",
+   * "skip" (done already), "ask" (press after their OK), "ask-fill" or "yours" (only they can), with why.
    */
   function decide(step, control, page = {}, soFar = {}) {
     if (!control) return { act: "yours", why: "no control" };
@@ -149,17 +201,22 @@
       return control.filled ? { act: "skip", why: "entered" } : { act: "yours", why: "secret" };
     }
     if (control.kind === "list") {
-      if (control.filled) return { act: "skip", why: "chosen" };
-      if (!step.choice || !(control.options || []).includes(step.choice)) return { act: "yours", why: "choice" };
-      return step.careful ? { act: "yours", why: "careful" } : { act: "choose", why: "from what they want" };
+      const known = Boolean(step.choice) && (control.options || []).includes(step.choice);
+      // What the site had chosen, such as an order, can be changed. What they chose can't.
+      if (control.filled && (!known || control.holds || control.byHand || page.saved)) return { act: "skip", why: "chosen" };
+      if (!known) return { act: "yours", why: "choice" };
+      if (step.careful || (control.filled && isFinal(step.choice))) return { act: "yours", why: "careful" };
+      return soFar.repeated ? { act: "yours", why: "repeated" } : { act: "choose", why: "from what they want" };
     }
     if (TYPED.has(control.kind)) {
       // Their saved passwords fill the name along with the password.
       if (page.signIn) return control.filled ? { act: "skip", why: "filled" } : { act: "yours", why: "secret" };
+      const enter = Boolean(step.enter && control.searches && !control.disabled && !step.careful && !page.saved && !page.captcha);
       if (step.type && control.kind !== "text box" && !control.holds && !(control.filled && control.byHand)) {
         if (control.disabled) return { act: "yours", why: "disabled" };
-        return soFar.repeated ? { act: "yours", why: "repeated" } : { act: "type", why: "from what they want" };
+        return soFar.repeated ? { act: "yours", why: "repeated" } : { act: "type", why: "from what they want", enter };
       }
+      if (enter && control.holds) return soFar.entered ? { act: "yours", why: "repeated" } : { act: "enter", why: "looks it up" };
       if (control.filled) return { act: "skip", why: "filled" };
       // What to look for is theirs to say, and never a saved answer.
       if (control.kind === "search") return { act: "yours", why: "typing" };
@@ -176,6 +233,8 @@
     }
     if ((control.kind === "checkbox" || control.kind === "radio") && control.named && !control.checked
       && !control.required && !control.disabled && !step.careful && !soFar.repeated) return { act: "press", why: "named" };
+    if (control.kind === "radio" && !control.checked && !control.required && !control.disabled && !step.careful
+      && !soFar.repeated && changesView(control.label)) return { act: "press", why: "changes the view" };
     // Boxes to tick are agreements and answers. Search fields and the rest are theirs too.
     if (!PRESSABLE.has(control.kind)) {
       return control.checked || control.filled ? { act: "skip", why: "done" } : { act: "yours", why: control.kind };
@@ -187,8 +246,7 @@
     if (!control.label) return { act: "ask", why: "no label" };
     if (step.careful) return { act: "ask", why: "careful" };
     if (isFinal(control.label)) return { act: "ask", why: "final" };
-    const looksUp = SEARCH.test(control.label) && !page.saved;
-    if (control.sends && page.hasData && !page.login && !looksUp) return { act: "ask", why: "sends details" };
+    if (control.sends && page.hasData && !page.login && !(looksUp(control.label) && !page.saved)) return { act: "ask", why: "sends details" };
     return { act: "press", why: page.login && control.sends ? "sign in" : "simple" };
   }
 
@@ -199,5 +257,5 @@
     return Boolean(page.host) && page.host === link.to || Boolean(page.referrer) && page.referrer === link.from;
   }
 
-  return { MAX_PRESSES, CODE, decide, fromGoal, isFinal, namedBox, needsWords, opened, ownWords, pageLanguage, typing };
+  return { MAX_PRESSES, CODE, changesView, decide, fromGoal, isFinal, joinEnter, looksUp, namedBox, needsWords, opened, ownWords, pageLanguage, searchBox, typing };
 });

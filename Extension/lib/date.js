@@ -90,5 +90,32 @@
     return (ordered.length === 3 ? ordered : fallbackOrder).map((part) => values[part]).join("/");
   }
 
-  return { dateOrder, describesWholeDate, formatDateParts, parseDateParts };
+  const SHOWN = /^\s*(\d{1,4})(\s*[./年-]\s*)(\d{1,2})(\s*[./月-]\s*)(\d{1,4})(\s*日?)\s*$/;
+
+  /** Whether a text box takes a whole date, from what it holds and the format it shows. */
+  function isDateBox(shown, hint) {
+    const match = String(shown || "").match(SHOWN);
+    if (match) return (match[1].length === 4) !== (match[5].length === 4) && match[1].length !== 3 && match[5].length !== 3;
+    return Boolean(shownFormat(hint));
+  }
+
+  /** 2027-02-05 the way a text box writes dates, going by the one it holds or its format. */
+  function dateLike(iso, shown, hint, fallbackOrder = DEFAULT_ORDER) {
+    const [, year, month, day] = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/) || [];
+    if (!year) return "";
+    const match = String(shown || "").match(SHOWN);
+    if (!match) return formatDateParts({ year, month, day }, hint, "text", fallbackOrder);
+    const [, first, one, second, two, third, end] = match;
+    let order = fallbackOrder;
+    if (first.length === 4) order = ["year", "month", "day"];
+    else if (Number(first) > 12) order = ["day", "month", "year"];
+    else if (Number(second) > 12) order = ["month", "day", "year"];
+    else if (order[0] === "year") order = ["month", "day", "year"];
+    // 2026/1/5 rather than 2026/01/05.
+    const short = [first, second, third].some((part) => part.length === 1);
+    const values = { year, month: short ? String(Number(month)) : month, day: short ? String(Number(day)) : day };
+    return `${values[order[0]]}${one}${values[order[1]]}${two}${values[order[2]]}${end}`;
+  }
+
+  return { dateLike, dateOrder, describesWholeDate, formatDateParts, isDateBox, parseDateParts };
 });

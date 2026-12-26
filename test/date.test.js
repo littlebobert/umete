@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { dateOrder, describesWholeDate, formatDateParts, parseDateParts } = require("../Extension/lib/date.js");
+const { dateLike, dateOrder, describesWholeDate, formatDateParts, isDateBox, parseDateParts } = require("../Extension/lib/date.js");
 
 const birthday = parseDateParts("1962-04-18");
 
@@ -52,4 +52,23 @@ test("date order comes from the page's region, then the browser's", () => {
   assert.equal(order("ja", "en-US"), "ymd");
   assert.equal(order("not a language", "en-US"), "mdy");
   assert.equal(order("", ""), "dmy");
+});
+
+test("a date goes into a text box the way the box writes dates", () => {
+  const day = "2027-02-05";
+  assert.equal(dateLike(day, "2026/12/25", ""), "2027/02/05");
+  assert.equal(dateLike(day, "2026/1/5", ""), "2027/2/5");
+  assert.equal(dateLike(day, "2026年12月25日", ""), "2027年02月05日");
+  assert.equal(dateLike(day, "12/25/2026", "", ["day", "month", "year"]), "02/05/2027");
+  assert.equal(dateLike(day, "25.12.2026", "", ["month", "day", "year"]), "05.02.2027");
+  assert.equal(dateLike(day, "01/02/2027", "", ["day", "month", "year"]), "05/02/2027");
+  assert.equal(dateLike(day, "01/02/2027", "", ["month", "day", "year"]), "02/05/2027");
+  assert.equal(dateLike(day, "", "MM/DD/YYYY"), "02/05/2027");
+  assert.equal(dateLike(day, "", "YYYY-MM-DD"), "2027-02-05");
+  assert.equal(dateLike("February 5", "2026/12/25", ""), "");
+});
+
+test("only a box that shows a whole date or its format takes one", () => {
+  for (const [shown, hint] of [["2026/12/25", ""], ["25.12.2026", ""], ["2026年1月5日", ""], ["", "MM/DD/YYYY"]]) assert.ok(isDateBox(shown, hint), shown || hint);
+  for (const [shown, hint] of [["", ""], ["03-1234-5678", ""], ["150-0053", ""], ["12/25", ""], ["Kyoto", "Where to?"], ["090-1234-5678", ""], ["123/45/6789", ""]]) assert.ok(!isDateBox(shown, hint), shown || hint);
 });

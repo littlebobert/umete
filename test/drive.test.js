@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { MAX_PRESSES, decide, fromGoal, isFinal, namedBox, opened, typing, needsWords, ownWords, pageLanguage } = require("../Extension/lib/drive.js");
+const { MAX_PRESSES, changesView, decide, fromGoal, isFinal, joinEnter, namedBox, searchBox, opened, typing, needsWords, ownWords, pageLanguage } = require("../Extension/lib/drive.js");
 
 const act = (control, { step = {}, page, soFar } = {}) => decide(step, control, page, soFar).act;
 
@@ -197,4 +197,84 @@ test("translates only what a page wouldn't understand", () => {
   assert.ok(!needsWords("find a hotel in Kyoto", "en", "en-GB"));
   assert.ok(!needsWords("find a hotel in Kyoto", "", "en-US"));
   assert.ok(!needsWords("", "de", "en-US"));
+});
+
+test("words of theirs run together are still theirs", () => {
+  const own = ownWords("the postal code of Yoyogi in Shibuya ward", { ja: [["Shibuya ward", "渋谷区"], ["Yoyogi", "代々木"]] });
+  assert.ok(fromGoal(own, "渋谷区代々木"));
+  assert.ok(fromGoal(own, "渋谷区 代々木"));
+  assert.ok(!fromGoal(own, "渋谷区代々木上原"));
+  assert.ok(!fromGoal(own, "渋谷区に寄付"));
+  assert.ok(!fromGoal("hot el", "hotel"));
+});
+
+test("Enter is pressed only in a box to search with", () => {
+  const box = { kind: "text", label: "食材・料理名でさがす", filled: false, searches: true };
+  const step = { type: "なす", enter: true };
+  assert.deepEqual([decide(step, box).act, decide(step, box).enter], ["type", true]);
+  assert.equal(act({ ...box, filled: true, holds: true }, { step }), "enter");
+  assert.equal(act({ ...box, filled: true, holds: true }, { step: { enter: true } }), "enter");
+  assert.equal(act({ ...box, filled: true, holds: true }, { step: { type: "なす" } }), "skip");
+  // Once.
+  assert.equal(act({ ...box, filled: true, holds: true }, { step, soFar: { entered: true } }), "yours");
+  // Typed, but no more, anywhere else and once their saved details are in the page.
+  for (const [control, page] of [[{ ...box, searches: false }, {}], [box, { saved: true }], [box, { captcha: true }]]) {
+    assert.deepEqual([decide(step, control, page).act, decide(step, control, page).enter], ["type", false]);
+  }
+  assert.equal(decide({ ...step, careful: true }, box).enter, false);
+  assert.equal(act(box, { step, page: { signIn: true } }), "yours");
+  assert.equal(act({ ...box, kind: "password" }, { step }), "yours");
+  assert.equal(act({ ...box, holds: true, filled: true, searches: false }, { step }), "skip");
+});
+
+test("which boxes are for searching", () => {
+  for (const box of [{ type: "search" }, { type: "text", role: "searchbox" }, { type: "text", inSearch: true }, { type: "text", label: "Search GitHub" },
+    { type: "text", label: "ホテル名、キーワードを入力" }, { type: "text", names: ["q"] }, { type: "text", names: ["f_query"] }, { type: "text", names: ["searchText"] },
+    { type: "text", names: ["", "", "/search"] }]) assert.ok(searchBox(box), JSON.stringify(box));
+  for (const box of [{ type: "text", label: "Your name" }, { type: "text", label: "Amount", names: ["amount"] }, { type: "text", names: ["research_topic"] },
+    { type: "text", label: "Comment", names: ["faq"] }, { type: "search", others: true }, { type: "text", label: "Send to", names: ["q"] },
+    { type: "text", label: "メッセージを送信", inSearch: true }, {}]) assert.ok(!searchBox(box), JSON.stringify(box));
+});
+
+test("typing and then Enter in the same box is one step", () => {
+  assert.deepEqual(joinEnter([{ control: 1, type: "なす" }, { control: 1, enter: true }, { control: 2 }]), [{ control: 1, type: "なす", enter: true }, { control: 2 }]);
+  const apart = [{ control: 1, type: "Kyoto" }, { control: 2, enter: true }, { say: "Read this" }, { control: 2, type: "a" }, { control: 2, type: "b", enter: true }];
+  assert.deepEqual(joinEnter(structuredClone(apart)), apart);
+  assert.deepEqual(joinEnter([{ control: 1, enter: true }]), [{ control: 1, enter: true }]);
+});
+
+test("an order or a way to search can be chosen, an answer can't", () => {
+  for (const label of ["Price: low to high", "Lowest price", "Newest", "Best match", "Most popular", "Sort by: Newest", "Name (A-Z)", "安い順", "価格の安い順", "おすすめ順",
+    "住所を直接入力して検索する", "郵便番号から地域を調べる", "Search by address", "낮은 가격순"]) {
+    assert.ok(changesView(label), label);
+    assert.equal(act({ kind: "radio", label, checked: false }), "press", label);
+  }
+  for (const label of ["はい", "Male", "I agree", "Show my profile in search results", "Allow search engines to list me", "同意する", "Express delivery", "Credit card",
+    "Most popular plan", "Recommended: ¥980 a month", "Cheapest delivery", "Best selling bundle", "Fastest", "Size: long", "1年契約", "New customer", "Price plan B", "Date of birth", "申込順", "Search and subscribe", "規約を検索する"]) {
+    assert.ok(!changesView(label), label);
+    assert.equal(act({ kind: "radio", label, checked: false }), "yours", label);
+  }
+  const order = { kind: "radio", label: "安い順", checked: false };
+  assert.equal(act({ ...order, checked: true }), "skip");
+  assert.equal(act({ ...order, required: true }), "yours");
+  assert.equal(act(order, { step: { careful: true } }), "yours");
+  assert.equal(act({ ...order, kind: "checkbox" }), "yours");
+});
+
+test("a list the site had set can be changed, but not one they did", () => {
+  const list = { kind: "list", label: "並び替え", filled: true, options: ["おすすめ順", "価格の安い順", "定期購入"] };
+  const step = { choice: "価格の安い順" };
+  assert.equal(act(list, { step }), "choose");
+  assert.equal(act({ ...list, holds: true }, { step }), "skip");
+  assert.equal(act({ ...list, byHand: true }, { step }), "skip");
+  assert.equal(act(list, { step, page: { saved: true } }), "skip");
+  assert.equal(act(list), "skip");
+  assert.equal(act(list, { step: { choice: "その他" } }), "skip");
+  assert.equal(act(list, { step, soFar: { repeated: true } }), "yours");
+  assert.equal(act(list, { step: { choice: "定期購入" } }), "yours");
+});
+
+test("a filter's count isn't part of its name", () => {
+  assert.ok(namedBox("white bookcases", "Bookcase31 products31"));
+  assert.ok(!namedBox("white bookcases", "Desk12 products12"));
 });

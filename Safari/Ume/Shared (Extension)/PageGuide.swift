@@ -76,8 +76,9 @@ enum PageGuide {
             guard let said = entry["said"] as? String, !said.isEmpty, goal.localizedCaseInsensitiveContains(said) else { return nil }
             let written = (entry["written"] as? [String] ?? [])
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty && $0.count <= 40 && $0 != said }
-            return written.isEmpty ? nil : [said] + written.prefix(4)
+                .filter { !$0.isEmpty && $0.count <= 40 }
+            // Their own word stays where it's one of the ways: sites in Japanese write Swift as Swift.
+            return written.allSatisfy { $0 == said } ? nil : [said] + written.prefix(4)
         }
     }
 
@@ -118,9 +119,11 @@ enum PageGuide {
     - For a box to type in, such as a search, add "type": what to type, only if what they want says it, in their \
     own words, such as a city or a product. If their words are listed in the page's language, type those \
     instead, the first way each is written there, exactly as listed. Type all the words the box needs, with a space \
-    between: for a small desk lamp, both small and desk lamp. Correct a clear misspelling, but don't translate or add to it yourself. For a box \
-    of kind date, write it as 2027-01-31. If what they want doesn't say, leave "type" out. A box that's filled may \
+    between: for a small desk lamp, both small and desk lamp. Correct a clear misspelling, but don't translate or add to it yourself. If what they want doesn't say, leave "type" out. A box that's filled may \
     hold something else: if what they want says what goes in it, give the step with "type" anyway.
+    - A box of kind date always needs "type", written as 2027-01-31, even if it's filled: it may hold another day.
+    - If a box to search with has no button of its own to search, add "enter": true to its step along with "type", \
+    even if the box is filled already: Enter is pressed once it's typed. If there's such a button, press that instead.
     - When the page lists suggestions (kind option) for what was typed, use the one that fits best.
     - A calendar's days are of kind day. Use the ones their dates say: the first day, then the last. If the month \
     isn't there, use the button for the next one. Change dates and numbers of people only if what they want says them.
@@ -129,7 +132,8 @@ enum PageGuide {
     - Of a list of filters to tick, use only the ones what they want names. Leave the rest out.
     - A press can change the page, so after a step that opens something, types, or picks, the page is read again.
     - For a list to choose from, add "choice": one of its choices exactly as written, but only if what they want \
-    says which. Otherwise leave "choice" out.
+    says which. Otherwise leave "choice" out. If they want an order, such as the cheapest first or the most liked, \
+    set it, where the page has a list, a choice or a button for it, even if another one is chosen now.
     - Choosing among results, such as hotels, products or times, is theirs: once the results are shown as they \
     wanted, give no steps, unless what they want says which one.
     - Don't log out, go back to the start, or follow advertisements.
@@ -212,7 +216,10 @@ enum PageGuide {
                 if let choice = step["choice"] as? String, (controls[control]["options"] as? [String])?.contains(choice) == true { result["choice"] = choice }
                 if controls[control]["kind"] as? String == "counter", let set = step["set"] as? Int { result["set"] = set }
                 // Whether it's theirs to have typed is for Extension/lib/drive.js to say.
-                if let type = (step["type"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !type.isEmpty { result["type"] = type }
+                if let type = (step["type"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !type.isEmpty {
+                    result["type"] = type
+                }
+                if step["enter"] as? Bool == true { result["enter"] = true }
             }
             return result
         }
