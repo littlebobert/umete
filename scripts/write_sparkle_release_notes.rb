@@ -19,15 +19,16 @@ note_ja = options.fetch(:note_ja, "").to_s.strip
 abort "Version must use X.Y.Z format." unless version.match?(/\A\d+\.\d+\.\d+\z/)
 abort "Notes directory is missing." unless File.directory?(directory)
 
-def write_notes(path, version, body)
-  File.write(path, "# Umete #{version}\n\n#{body}\n".sub(/\n+\z/, "\n"))
+# Just the sentences: Sparkle's update window already shows the version.
+def write_notes(path, body)
+  File.write(path, "#{body}\n")
 end
 
 basename = File.join(directory, "Umete-#{version}-macOS")
-write_notes("#{basename}.md", version, note_en)
-write_notes("#{basename}.en.md", version, note_en)
+write_notes("#{basename}.md", note_en)
+write_notes("#{basename}.en.md", note_en)
 if note_ja.empty?
   File.delete("#{basename}.ja.md") if File.exist?("#{basename}.ja.md")
 else
-  write_notes("#{basename}.ja.md", version, note_ja)
+  write_notes("#{basename}.ja.md", note_ja)
 end

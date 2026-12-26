@@ -21,10 +21,10 @@ class WriteSparkleReleaseNotesTest < Minitest::Test
     Dir.mktmpdir do |directory|
       _out, error, status = run_write(directory)
       assert status.success?, error
-      english = "# Umete 0.1.12\n\nFixed Add.\n"
+      english = "Fixed Add.\n"
       assert_equal english, File.read(File.join(directory, "Umete-0.1.12-macOS.md"))
       assert_equal english, File.read(File.join(directory, "Umete-0.1.12-macOS.en.md"))
-      assert_equal "# Umete 0.1.12\n\n追加を修正しました。\n", File.read(File.join(directory, "Umete-0.1.12-macOS.ja.md"))
+      assert_equal "追加を修正しました。\n", File.read(File.join(directory, "Umete-0.1.12-macOS.ja.md"))
     end
   end
 
