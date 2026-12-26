@@ -220,12 +220,29 @@
     return saved.stopped ? null : { ...state, words: { ...state.words, [language]: words } };
   }
 
+  // Their short forms in full, such as New York for NYC, asked for only once the model has
+  // wanted to type something they didn't write. Like a translation, it's made from the
+  // request alone. Kept apart, as nothing they wrote needs replacing. Returns all the
+  // words so far, or null if guiding was stopped.
+  async function spellOut(state, language, tab) {
+    const kept = `${language} in full`;
+    if (!language || state.words[kept] || state.words[language]) return state.words;
+    const result = await sendNative({ type: "UME_GUIDE_WORDS", goal: state.goal, language })
+      .catch((error) => ({ ok: false, error: error.message }));
+    const words = result?.ok ? result.words : null;
+    log(`their words in full: ${words ? words.length : result?.error || "nothing came back"}`);
+    if (!words) return state.words;
+    const all = { ...state.words, [kept]: words };
+    const saved = await change(tab, (now) => { now.words = { ...now.words, [kept]: words }; });
+    return saved.stopped ? null : all;
+  }
+
   async function ask(message, tab) {
     const before = await currentState();
     if (!before?.tabs.includes(tab.id)) return { ok: false, stopped: true };
     const state = await translate(before, message.page, message.language, tab);
     if (!state) return { ok: false, stopped: true };
-    const own = UmeDrive.ownWords(state.goal, state.words);
+    let own = UmeDrive.ownWords(state.goal, state.words);
     const pageLanguage = UmeDrive.pageLanguage(message.page?.language, message.page?.text);
     const words = state.words[pageLanguage] || [];
     const tried = state.tried || [];
@@ -246,11 +263,18 @@
       return { ok: false, error: result?.error || "", refusal: result?.refusal || "" };
     }
     result.guide.steps = UmeDrive.joinEnter(result.guide.steps);
+    const kindOf = (step) => message.page.controls[step.control]?.kind;
+    if (state.driving && result.guide.steps.some((step) => step.type !== undefined && UmeDrive.takesWords(kindOf(step)) && !UmeDrive.typing(own, kindOf(step), step.type))) {
+      const spelled = await spellOut(state, pageLanguage || String(message.language || "").split("-")[0], tab);
+      if (!spelled) return { ok: false, stopped: true };
+      own = UmeDrive.ownWords(state.goal, spelled);
+    }
     for (const step of result.guide.steps) {
       if (step.type === undefined) continue;
-      step.type = UmeDrive.typing(own, message.page.controls[step.control]?.kind, step.type);
+      step.type = UmeDrive.typing(own, kindOf(step), step.type);
       if (!step.type) {
         delete step.type;
+        if (UmeDrive.takesWords(kindOf(step))) step.left = true;
         log(`page ${host}: left out text that isn't in what they asked for`);
         continue;
       }

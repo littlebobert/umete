@@ -151,3 +151,29 @@ test("knows the page it was started on from one they went back to later", async 
     assert.equal((await fresh.send({ type: "UME_GUIDE_HELLO", host: "yado.example", attempt: 1, page })).first, first);
   }
 });
+
+const ENGLISH = {
+  host: "hotels.example", language: "en", title: "Hotels", text: "Where to? Dates, travelers and rooms.", controls: [{ kind: "text", label: "Where to?", filled: true }]
+};
+
+test("spells out a short form once, without showing the page, when the model needs it", async () => {
+  const guide = await guiding("hotels in nyc", (message) => message.type === "UME_GUIDE_WORDS" ? { ok: true, words: [["nyc", "New York", "New York City"]] } : typing("New York"));
+  const english = { ...ask, page: ENGLISH };
+  assert.equal((await guide.send(english)).guide.steps[0].type, "New York");
+  assert.deepEqual({ ...guide.of("UME_GUIDE_WORDS")[0] }, { type: "UME_GUIDE_WORDS", goal: "hotels in nyc", language: "en" });
+  assert.equal((await guide.send(english)).guide.steps[0].type, "New York");
+  assert.equal(guide.of("UME_GUIDE_WORDS").length, 1);
+});
+
+test("what a page made up is still left out, and said to be", async () => {
+  const guide = await guiding("hotels in nyc", (message) => message.type === "UME_GUIDE_WORDS" ? { ok: true, words: [["nyc", "New York"]] } : typing("Las Vegas"));
+  const [step] = (await guide.send({ ...ask, page: ENGLISH })).guide.steps;
+  assert.equal("type" in step, false);
+  assert.equal(step.left, true);
+});
+
+test("asks for nothing in full when their own words do", async () => {
+  const guide = await guiding("hotels in Kyoto", () => typing("Kyoto"));
+  assert.equal((await guide.send({ ...ask, page: ENGLISH })).guide.steps[0].type, "Kyoto");
+  assert.equal(guide.of("UME_GUIDE_WORDS").length, 0);
+});

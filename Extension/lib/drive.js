@@ -212,7 +212,15 @@
     // A date box takes one form only, which isn't how anyone writes a date.
     if (kind === "date") return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
     if (kind === "month") return /^\d{4}-\d{2}$/.test(text) ? text : "";
-    return fromGoal(goal, text) ? text.trim() : "";
+    if (fromGoal(goal, text)) return text.trim();
+    // A place with where it is, such as Karuizawa, Japan: the place alone may be theirs.
+    const first = text.split(/[,、，(（]/)[0].trim();
+    return first !== text.trim() && fromGoal(goal, first) ? first : "";
+  }
+
+  /** Whether a control takes words, so that leaving out what the model gave leaves a gap. */
+  function takesWords(kind) {
+    return TYPED.has(kind) && !["text box", "date", "month"].includes(kind);
   }
 
   /**
@@ -264,13 +272,15 @@
    * control: kind, label, filled, disabled, as guide.js describes it to the model, and
    *   secret (a password, a code or a card), external (tel:, mailto:, a download),
    *   sends (it submits a form, or stands on a page that isn't a form but has been filled in),
-   *   holds (it has what the step would type or choose), searches (a box to search with: searchBox), named (a box to tick that they named), value (a counter's number), byHand (they answered it themselves).
+   *   holds (it has what the step would type or choose), theirs (what's in it comes from what they asked for), searches (a box to search with: searchBox), named (a box to tick that they named), value (a counter's number), byHand (they answered it themselves).
    * page: signIn (the control is in a sign-in form), hasData (the person's details are in what it would send), login (a sign-in form
    *   whose password they entered just now), search (the control is in a form that only looks things up), saved (their saved details were filled in here), captcha.
    * so far: presses, repeated (this control, on this same page, was pressed before), entered (Enter was, in this box),
    *   fill ("yes", "no" or undefined: their answer about their saved details on this site).
    *
    * step.type is text the background script found in what they asked for (typing).
+   *
+   * step.left means the model gave text for it that isn't theirs, which was left out.
    *
    * step.set is the number a counter, a − and + with a number between, should show.
    *
@@ -302,6 +312,9 @@
         return soFar.repeated ? { act: "yours", why: "repeated" } : { act: "type", why: "from what they want", enter };
       }
       if (enter && control.holds) return soFar.entered ? { act: "yours", why: "repeated" } : { act: "enter", why: "looks it up" };
+      // It needs words that aren't theirs, so what's in it now is wrong and only they can put
+      // it right. Passing over it would come round to it again and again.
+      if (step.left && !control.byHand && !control.theirs) return { act: "yours", why: "not their words" };
       if (control.filled) return { act: "skip", why: "filled" };
       // What to look for is theirs to say, and never a saved answer.
       if (control.kind === "search") return { act: "yours", why: "typing" };
@@ -342,5 +355,5 @@
     return Boolean(page.host) && page.host === link.to || Boolean(page.referrer) && page.referrer === link.from;
   }
 
-  return { MAX_PRESSES, CODE, another, changesView, decide, fromGoal, isFinal, joinEnter, looksUp, namedBox, needsWords, opened, ownWords, pageLanguage, pageWords, searchBox, typing, untried };
+  return { MAX_PRESSES, CODE, another, changesView, decide, fromGoal, isFinal, joinEnter, looksUp, namedBox, needsWords, opened, ownWords, pageLanguage, pageWords, searchBox, takesWords, typing, untried };
 });

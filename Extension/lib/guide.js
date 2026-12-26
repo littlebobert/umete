@@ -376,12 +376,15 @@
       const label = labelOf(element);
       const name = `${kindOf(element)}|${label}`;
       alike.set(name, (alike.get(name) || 0) + 1);
-      if (!isDay(element) && alike.get(name) > MAX_ALIKE) return 3;
+      if (!isDay(element) && alike.get(name) > MAX_ALIKE) return 4;
       // What starts the search or puts the filters to use, often at the very end.
       if (looksUp(label)) return 0;
-      // What a press just brought up, such as a menu, is what it was pressed for.
-      if (before.size && !before.has(element) && !leftOut.has(element)) return 0;
-      if (isDay(element)) return 1;
+      // What a press just brought up, such as a menu, is what it was pressed for. The days of
+      // a calendar come after the rest of it: there can be months of them before its Done.
+      const day = isDay(element) || (!isField(element) && /^\s*\d{1,2}\s*$/.test(element.innerText || ""));
+      if (day && (element.disabled || element.getAttribute("aria-disabled") === "true")) return 3;
+      if (before.size && !before.has(element) && !leftOut.has(element)) return day ? 0.5 : 0;
+      if (day) return 1;
       if (!element.matches("a[href], [role=link]")) return 0;
       return element.closest("header, footer, nav, aside") ? 2 : 1;
     };
@@ -768,6 +771,7 @@
       control.holds = Boolean(has) && has.startsWith(wanted);
       control.byHand = answered.has(element);
     } else if (step.enter) control.holds = fromGoal(own, element.value);
+    if (step.left) Object.assign(control, { theirs: fromGoal(own, element.value), byHand: answered.has(element) });
     if (control.kind === "checkbox" || control.kind === "radio") control.named = namedBox(own, control.label);
     control.searches = Boolean(step.enter) && canSearch(element);
     const repeated = pressed.includes(keyOf(control, step.set ?? (control.kind === "list" ? step.choice : step.failed ? step.type : undefined)));
@@ -1251,6 +1255,9 @@
     // One left by a copy of Umete that has since been replaced.
     for (const old of document.querySelectorAll("ume-guide")) old.remove();
     ui = buildUI();
+    // Started again on the same page, it doesn't go by what came of the last time.
+    automaticAsks = empties = nothings = typedAt = 0;
+    finished = null;
     document.documentElement.append(ui.host);
     // Room to scroll the page's last button out from under the bar.
     document.documentElement.style.setProperty("padding-bottom", "200px", "important");

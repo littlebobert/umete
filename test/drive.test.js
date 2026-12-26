@@ -349,3 +349,21 @@ test("in a form that only searches, nothing but Search sends anything, so nothin
   }
   for (const label of ["選択完了", "確定", "Apply"]) assert.equal(act({ kind: "button", label, sends: true }), "ask", label);
 });
+
+test("a place with where it is after it is typed as the place alone", () => {
+  assert.equal(typing("hotels in Karuizawa", "text", "Karuizawa, Nagano, Japan"), "Karuizawa");
+  assert.equal(typing("hotels in Karuizawa", "text", "Tokyo, Japan"), "");
+  assert.equal(typing("hotels in nyc", "text", "New York, NY"), "");
+  assert.equal(typing("hotels in nyc\nnyc\nNew York", "text", "New York, NY"), "New York");
+});
+
+test("a box that needs words that aren't theirs is handed over, not passed by", () => {
+  const box = { kind: "text", label: "Where to?", filled: true };
+  assert.equal(act(box, { step: { left: true } }), "yours");
+  assert.equal(act({ ...box, filled: false }, { step: { left: true } }), "yours");
+  // Unless they filled it in themselves, or it has their words already.
+  assert.equal(act({ ...box, byHand: true }, { step: { left: true } }), "skip");
+  assert.equal(act({ ...box, theirs: true }, { step: { left: true } }), "skip");
+  assert.equal(act(box), "skip");
+});
+
