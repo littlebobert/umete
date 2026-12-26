@@ -16,13 +16,7 @@
     "<all_urls>"
   ],
   "background": {
-    "scripts": [
-      "lib/i18n.js",
-      "lib/matcher.js",
-      "background.js",
-      "lib/drive.js",
-      "lib/guide-background.js"
-    ],
+    "page": "background.html",
     "persistent": false
   },
   "icons": {

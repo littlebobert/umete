@@ -65,3 +65,16 @@ function loadWith(language) {
   const api = require("../Extension/lib/i18n.js");
   return api;
 }
+
+// In Japanese, Safari reads a script in Shift_JIS unless its page says otherwise, which
+// broke the patterns in matcher.js and drive.js: Umete Assist's bar never came up.
+test("the pages with Umete's scripts say they're UTF-8 before any script", () => {
+  const { background, action } = JSON.parse(read("manifest.json"));
+  assert.equal(background.scripts, undefined);
+  for (const page of [background.page, action.default_popup]) {
+    const html = read(page);
+    const charset = html.search(/<meta charset="utf-8">/i);
+    assert.ok(charset >= 0 && charset < html.indexOf("<script"), page);
+    for (const [, script] of html.matchAll(/<script src="([^"]+)"/g)) assert.ok(read(script), script);
+  }
+});

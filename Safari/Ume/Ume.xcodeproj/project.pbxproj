@@ -59,12 +59,14 @@
 		D0A1D31A301B98AE0082FD16 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A1D2DA301B98AE0082FD16 /* SafariWebExtensionHandler.swift */; };
 		D0A1D332301B98AE0082FD16 /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = D0A1D32C301B98AE0082FD16 /* popup.js */; };
 		D0A1D333301B98AE0082FD16 /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = D0A1D32D301B98AE0082FD16 /* popup.html */; };
+		A100002B0000000000000001 /* background.html in Resources */ = {isa = PBXBuildFile; fileRef = A100002A0000000000000001 /* background.html */; };
 		D0A1D334301B98AE0082FD16 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = D0A1D32E301B98AE0082FD16 /* manifest.json */; };
 		D0A1D335301B98AE0082FD16 /* lib in Resources */ = {isa = PBXBuildFile; fileRef = D0A1D32F301B98AE0082FD16 /* lib */; };
 		D0A1D336301B98AE0082FD16 /* popup.css in Resources */ = {isa = PBXBuildFile; fileRef = D0A1D330301B98AE0082FD16 /* popup.css */; };
 		D0A1D337301B98AE0082FD16 /* content.js in Resources */ = {isa = PBXBuildFile; fileRef = D0A1D331301B98AE0082FD16 /* content.js */; };
 		D0A1D338301B98AE0082FD16 /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = D0A1D32C301B98AE0082FD16 /* popup.js */; };
 		D0A1D339301B98AE0082FD16 /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = D0A1D32D301B98AE0082FD16 /* popup.html */; };
+		A100002C0000000000000001 /* background.html in Resources */ = {isa = PBXBuildFile; fileRef = A100002A0000000000000001 /* background.html */; };
 		D0A1D33A301B98AE0082FD16 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = D0A1D32E301B98AE0082FD16 /* manifest.json */; };
 		D0A1D33B301B98AE0082FD16 /* lib in Resources */ = {isa = PBXBuildFile; fileRef = D0A1D32F301B98AE0082FD16 /* lib */; };
 		D0A1D33C301B98AE0082FD16 /* popup.css in Resources */ = {isa = PBXBuildFile; fileRef = D0A1D330301B98AE0082FD16 /* popup.css */; };
@@ -147,6 +149,7 @@
 		D0A1D30C301B98AE0082FD16 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D0A1D32C301B98AE0082FD16 /* popup.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = popup.js; path = ../../../Extension/popup.js; sourceTree = "<group>"; };
 		D0A1D32D301B98AE0082FD16 /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = popup.html; path = ../../../Extension/popup.html; sourceTree = "<group>"; };
+		A100002A0000000000000001 /* background.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = background.html; path = ../../../Extension/background.html; sourceTree = "<group>"; };
 		D0A1D32E301B98AE0082FD16 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = manifest.json; path = ../../../Extension/manifest.json; sourceTree = "<group>"; };
 		D0A1D32F301B98AE0082FD16 /* lib */ = {isa = PBXFileReference; lastKnownFileType = folder; name = lib; path = ../../../Extension/lib; sourceTree = "<group>"; };
 		D0A1D330301B98AE0082FD16 /* popup.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; name = popup.css; path = ../../../Extension/popup.css; sourceTree = "<group>"; };
@@ -288,6 +291,7 @@
 			children = (
 				D0A1D32C301B98AE0082FD16 /* popup.js */,
 				D0A1D32D301B98AE0082FD16 /* popup.html */,
+				A100002A0000000000000001 /* background.html */,
 				D0A1D32E301B98AE0082FD16 /* manifest.json */,
 				D0A1D32F301B98AE0082FD16 /* lib */,
 				D0A1D330301B98AE0082FD16 /* popup.css */,
@@ -468,6 +472,7 @@
 				D0A1D33A301B98AE0082FD16 /* manifest.json in Resources */,
 				D0A1D33B301B98AE0082FD16 /* lib in Resources */,
 				D0A1D339301B98AE0082FD16 /* popup.html in Resources */,
+				A100002C0000000000000001 /* background.html in Resources */,
 				A10000070000000000000001 /* icons in Resources */,
 				A10000090000000000000001 /* _locales in Resources */,
 			);
@@ -484,6 +489,7 @@
 				D0A1D334301B98AE0082FD16 /* manifest.json in Resources */,
 				D0A1D335301B98AE0082FD16 /* lib in Resources */,
 				D0A1D333301B98AE0082FD16 /* popup.html in Resources */,
+				A100002B0000000000000001 /* background.html in Resources */,
 				A10000080000000000000001 /* icons in Resources */,
 				A100000A0000000000000001 /* _locales in Resources */,
 			);
