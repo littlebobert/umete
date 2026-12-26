@@ -139,10 +139,15 @@
     return fromGoal(goal, text) ? text.trim() : "";
   }
 
-  /** Whether a box to tick is one they named, such as a filter, and no agreement. */
+  /**
+   * Whether a box to tick is one they named, such as a filter, and no agreement. How many
+   * there are doesn't count, nor an area's usual rent (世田谷区 14.7万円). Any other price
+   * does: that box may add to what they pay.
+   */
   function namedBox(goal, label) {
     const name = String(label ?? "").replace(/\s*[:：(（]\s*[\d,.]+.*$/su, "")
-      .replace(/\s*\d[\d,.]*\s*(?:products?|items?|results?|件|個|개).*$/su, "");
+      .replace(/\s*\d[\d,.]*\s*(?:products?|items?|results?|件|個|개).*$/su, "")
+      .replace(/([都道府県市区町村])\s+[\d,.]+\s*万円\s*$/u, "$1");
     return !isFinal(label) && !TERMS.test(label) && fromGoal(goal, name);
   }
 

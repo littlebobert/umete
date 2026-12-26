@@ -56,6 +56,8 @@
   let turn = null;
   let described = [];
   let pressed = [];
+  // The last page's reading, once Umete got them to what they wanted.
+  let finished = null;
   let fillAnswer;
   let driveTimer = null;
   let acting = false;
@@ -493,7 +495,7 @@
     if (!ui) return;
     const step = guide?.steps[index];
     ui.page.textContent = guide?.page || "";
-    ui.say.textContent = message || step?.say || (guide ? t("guideNothing") : t("guideReading"));
+    ui.say.textContent = message || step?.say || (guide ? t(finished === guide ? "driveFinished" : "guideNothing") : t("guideReading"));
     if (!message && guide?.steps.length > 1) ui.say.textContent = `${index + 1}/${guide.steps.length}  ${ui.say.textContent}`;
     ui.careful.hidden = Boolean(message) || !step?.careful;
     note = note || turn?.note || "";
@@ -939,6 +941,8 @@
 
   function finish() {
     const note = t("driveDone");
+    // Only once it has done something: the page may have been right, or no use, from the start.
+    if (pressed.length) finished = guide;
     setDriving(false).then(() => render("", note));
   }
 

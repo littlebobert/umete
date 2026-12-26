@@ -278,3 +278,11 @@ test("a filter's count isn't part of its name", () => {
   assert.ok(namedBox("white bookcases", "Bookcase31 products31"));
   assert.ok(!namedBox("white bookcases", "Desk12 products12"));
 });
+
+test("an area with its usual rent beside it is still the one they named", () => {
+  const own = "Find apartments for rent in Setagaya ward with 1LDK 世田谷区 世田谷 1LDK 朝食付き";
+  assert.equal(namedBox(own, "世田谷区 14.7万円"), true);
+  assert.equal(namedBox(own, "渋谷区 21.3万円"), false);
+  // What costs them something is theirs to choose.
+  for (const label of ["朝食付き +2,000円", "朝食付き 2,000円", "1LDK 14.7万円"]) assert.equal(namedBox(own, label), false, label);
+});

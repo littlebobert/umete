@@ -458,6 +458,9 @@
   "driveNothing": {
     "message": "Nothing happened. Try pressing it yourself."
   },
+  "driveFinished": {
+    "message": "Done. Here’s what you asked for."
+  },
   "driveDone": {
     "message": "Umete has stopped here. Over to you."
   },

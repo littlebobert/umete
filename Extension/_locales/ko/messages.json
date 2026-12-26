@@ -458,6 +458,9 @@
   "driveNothing": {
     "message": "반응이 없습니다. 직접 눌러보세요."
   },
+  "driveFinished": {
+    "message": "완료했습니다. 요청하신 페이지입니다."
+  },
   "driveDone": {
     "message": "Umete는 여기까지입니다. 이어서 진행해주세요."
   },
