@@ -26,6 +26,8 @@
   const HELLO_DELAYS = [0, 700, 1500, 3000];
   const SETTLE_MS = 700;
   const CHANGE_MS = 1500;
+  // Some pages never hold still: an offer that turns over, a clock.
+  const LONGEST_CHANGE_MS = 4000;
   // Without a tap: a page that never settles mustn't ask forever.
   const MAX_AUTOMATIC_ASKS = 6;
   // An iPhone or iPad, whose keyboard takes part of the screen.
@@ -45,6 +47,11 @@
   let asking = false;
   let askedSignature = "";
   let automaticAsks = 0;
+  // How many answers in a row had no steps, and since when a page has been changing.
+  let empties = 0;
+  let changingSince = 0;
+  // Where it finished.
+  let finishedAt = "";
   let changeTimer = null;
   let observer = null;
   let ringed = null;
@@ -495,8 +502,10 @@
   function render(message = "", note = "") {
     if (!ui) return;
     const step = guide?.steps[index];
-    ui.page.textContent = guide?.page || "";
-    ui.say.textContent = message || step?.say || (guide ? t(guide.nothing ? "driveNoResults" : finished === guide ? "driveFinished" : "guideNothing") : t("guideReading"));
+    // Without a step it looks once more, while a page still loads, before it says it's done.
+    const reading = !guide || (driving && !step && !turn && finished !== guide);
+    ui.page.textContent = reading ? "" : guide.page || "";
+    ui.say.textContent = message || step?.say || (!reading ? t(guide.nothing ? "driveNoResults" : finished === guide ? "driveFinished" : "guideNothing") : t("guideReading"));
     if (!message && guide?.steps.length > 1) ui.say.textContent = `${index + 1}/${guide.steps.length}  ${ui.say.textContent}`;
     ui.careful.hidden = Boolean(message) || !step?.careful;
     note = note || turn?.note || "";
@@ -645,20 +654,28 @@
     guide = reply.guide;
     for (const step of guide.steps) if (step.failed) step.say = t("driveAgain", step.type);
     own = reply.own;
+    empties = guide.steps.length ? 0 : empties + 1;
     render();
-    // It may have moved on while the model read it.
-    if (signature() !== askedSignature) return pageChanged();
+    // It may have moved on while the model read it. Told twice that there's nothing left
+    // to do, it believes it.
+    if (signature() !== askedSignature && !(driving && empties > 1)) return pageChanged();
     driveSoon();
   }
 
   function pageChanged() {
     clearTimeout(changeTimer);
+    changingSince = changingSince || Date.now();
     changeTimer = setTimeout(() => {
+      changingSince = 0;
       if (!ui || asking || document.hidden) return;
+      if (guide && finished === guide && location.href === finishedAt) return;
+      const waiting = driving && guide && !turn;
       // Not under their fingers: a form often changes while it's being filled in.
-      if (driving && focused()?.matches("input, select, textarea") && !turnIsOver()) return;
+      if (driving && focused()?.matches("input, select, textarea") && !turnIsOver()) return waiting ? pageChanged() : undefined;
       if (signature() !== askedSignature) ask(false);
-    }, CHANGE_MS);
+      // Back as it was when it was read, so what the model said still holds.
+      else if (waiting) driveSoon();
+    }, Math.min(CHANGE_MS, Math.max(0, changingSince + LONGEST_CHANGE_MS - Date.now())));
   }
 
   // MARK: Driving
@@ -947,6 +964,7 @@
     const note = t("driveDone");
     // Only once it has done something: the page may have been right, or no use, from the start.
     if (pressed.length) finished = guide;
+    finishedAt = location.href;
     setDriving(false).then(() => render("", note));
   }
 
