@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { MAX_PRESSES, changesView, decide, fromGoal, isFinal, joinEnter, namedBox, searchBox, opened, typing, needsWords, ownWords, pageLanguage } = require("../Extension/lib/drive.js");
+const { MAX_PRESSES, changesView, decide, fromGoal, isFinal, joinEnter, namedBox, searchBox, opened, typing, needsWords, ownWords, pageWords, pageLanguage } = require("../Extension/lib/drive.js");
 
 const act = (control, { step = {}, page, soFar } = {}) => decide(step, control, page, soFar).act;
 
@@ -285,4 +285,28 @@ test("an area with its usual rent beside it is still the one they named", () => 
   assert.equal(namedBox(own, "渋谷区 21.3万円"), false);
   // What costs them something is theirs to choose.
   for (const label of ["朝食付き +2,000円", "朝食付き 2,000円", "1LDK 14.7万円"]) assert.equal(namedBox(own, label), false, label);
+});
+
+test("their words are typed the way the page's language writes them", () => {
+  const shelf = [["本棚", "bookshelf", "bookcase"]];
+  assert.equal(pageWords("本棚", shelf, "en"), "bookshelf");
+  assert.equal(pageWords("bookcase", shelf, "en"), "bookcase");
+  assert.equal(pageWords("本棚", [], "en"), "本棚");
+  assert.equal(pageWords("本棚", undefined, "en"), "本棚");
+  const lasagna = [["ベジタリアン", "vegetarian"], ["ラザニア", "lasagna", "lasagne"], ["レシピ", "recipe"]];
+  assert.equal(pageWords("ベジタリアンラザニア", lasagna, "en"), "vegetarian lasagna");
+  assert.equal(pageWords("ベジタリアンのラザニア レシピ", lasagna, "en"), "vegetarian lasagna recipe");
+  // A word that wasn't translated: all of it stays as it was.
+  assert.equal(pageWords("茄子のラザニア", lasagna, "en"), "茄子のラザニア");
+  // The longer of two that overlap.
+  assert.equal(pageWords("白い本棚", [["本棚", "bookshelf"], ["白い本棚", "white bookshelf"]], "en"), "white bookshelf");
+  // Towards Japanese, and only whole words.
+  const kyoto = [["Kyoto", "京都", "京都市"], ["breakfast", "朝食", "朝食付き"]];
+  assert.equal(pageWords("Kyoto breakfast", kyoto, "ja"), "京都 朝食");
+  assert.equal(pageWords("kyoto", kyoto, "ja"), "京都");
+  assert.equal(pageWords("Kyotographie", kyoto, "ja"), "Kyotographie");
+  // Sites in Japanese write Swift as Swift.
+  assert.equal(pageWords("Swift", [["Swift", "スウィフト", "Swift"]], "ja"), "Swift");
+  // Still nothing but their own words.
+  assert.ok(fromGoal(ownWords("ベジタリアンラザニアのレシピを探して", { en: lasagna }), "vegetarian lasagna"));
 });

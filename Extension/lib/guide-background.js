@@ -216,6 +216,8 @@
     const state = await translate(before, message.page, message.language, tab);
     if (!state) return { ok: false, stopped: true };
     const own = UmeDrive.ownWords(state.goal, state.words);
+    const pageLanguage = UmeDrive.pageLanguage(message.page?.language, message.page?.text);
+    const words = state.words[pageLanguage] || [];
     const began = Date.now();
     const host = message.page?.host || "";
     const result = await sendNative({
@@ -225,7 +227,7 @@
       goal: state.goal,
       trail: state.trail,
       driving: state.driving,
-      words: state.words[UmeDrive.pageLanguage(message.page?.language, message.page?.text)] || []
+      words
     }).catch((error) => ({ ok: false, error: error.message }));
     const seconds = ((Date.now() - began) / 1000).toFixed(1);
     if (!result?.ok) {
@@ -239,7 +241,13 @@
       if (!step.type) {
         delete step.type;
         log(`page ${host}: left out text that isn't in what they asked for`);
+        continue;
       }
+      const type = UmeDrive.pageWords(step.type, words, pageLanguage);
+      if (type === step.type) continue;
+      log(`page ${host}: typing their words in ${pageLanguage}`);
+      step.say = String(step.say ?? "").replaceAll(step.type, type);
+      step.type = type;
     }
     log(`page ${host}: ${result.guide.steps.length} steps in ${seconds} s, ${message.page.controls.length} controls`);
     // Read again: guiding may have been stopped while the model thought.

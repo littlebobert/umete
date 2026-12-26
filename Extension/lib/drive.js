@@ -130,6 +130,29 @@
     return joined;
   }
 
+  /**
+   * Text to type, with their words as the page's language writes them. The model is given
+   * these and told to use them, but often types the request's own word, which finds
+   * nothing: 本棚 on a site in English. `words` are the ones translated for this language:
+   * each their own word, then how sites write it.
+   */
+  function pageWords(text, words, language) {
+    let written = String(text ?? "");
+    const latin = LATIN.has(language);
+    for (const [said, ...ways] of [...(words || [])].sort((a, b) => b[0].length - a[0].length)) {
+      if (!said || !ways.length || ways.some((way) => plain(way) === plain(said))) continue;
+      const escaped = said.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      // Kyoto isn't part of Kyotographie; 本棚 may have anything around it.
+      const whole = /^\p{sc=Latin}/u.test(said) && /\p{sc=Latin}$/u.test(said);
+      written = written.replace(new RegExp(whole ? `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])` : escaped, "giu"), () => latin ? ` ${ways[0]} ` : ways[0]);
+    }
+    if (written === String(text ?? "")) return written;
+    // What held the words together, such as の, has no place between English ones.
+    if (latin) written = written.replace(/(?<=^|\s)\p{sc=Hiragana}{1,2}(?=\s|$)/gu, " ").replace(/\s+/g, " ").trim();
+    // Half in one language and half in another finds nothing either.
+    return latin && /[^\p{sc=Latin}\p{sc=Common}\p{sc=Inherited}]/u.test(written) ? text : written;
+  }
+
   /** What a step may type into a control of this kind, or "" for nothing. */
   function typing(goal, kind, text) {
     if (typeof text !== "string" || !TYPED.has(kind) || kind === "text box") return "";
@@ -262,5 +285,5 @@
     return Boolean(page.host) && page.host === link.to || Boolean(page.referrer) && page.referrer === link.from;
   }
 
-  return { MAX_PRESSES, CODE, changesView, decide, fromGoal, isFinal, joinEnter, looksUp, namedBox, needsWords, opened, ownWords, pageLanguage, searchBox, typing };
+  return { MAX_PRESSES, CODE, changesView, decide, fromGoal, isFinal, joinEnter, looksUp, namedBox, needsWords, opened, ownWords, pageLanguage, pageWords, searchBox, typing };
 });
