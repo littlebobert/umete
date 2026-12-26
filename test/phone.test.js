@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { callingCodeFromOption, countryCodeDigits, preferredCallingCodeOption, resolveCountryCode, valueForField } = require("../Extension/lib/phone.js");
+const { boxLengths, callingCodeFromOption, countryCodeDigits, preferredCallingCodeOption, resolveCountryCode, showsCallingCode, valueForField } = require("../Extension/lib/phone.js");
 
 test("country code text fields receive only the saved dialing code", () => {
   const phone = { value: "09012345678", countryCode: "81" };
@@ -29,6 +29,44 @@ test("a number saved in one piece is split at its calling code", () => {
     assert.equal(valueForField({ value }, true), code, value);
     assert.equal(valueForField({ value }, false), number, value);
   }
+});
+
+test("a number keeps or gains its leading 0 where the page shows no country code", () => {
+  const without = (saved) => valueForField(saved, false, { codeShown: false });
+  for (const [saved, number] of [
+    [{ value: "09012345678", countryCode: "81" }, "09012345678"],
+    [{ value: "9012345678", countryCode: "81" }, "09012345678"],
+    [{ value: "+81 90-1234-5678" }, "09012345678"],
+    [{ value: "+81 (0)3-1234-5678" }, "0312345678"],
+    [{ value: "+447911123456" }, "07911123456"],
+    [{ value: "+82 10-1234-5678" }, "01012345678"],
+    // Numbers that never have one.
+    [{ value: "+1 415 555 0142" }, "4155550142"],
+    [{ value: "4155550142", countryCode: "1" }, "4155550142"],
+    [{ value: "+34 612 345 678" }, "612345678"],
+    [{ value: "+61 1300 123 456" }, "1300123456"],
+    // Not on the list, but saved with it: kept as it was written.
+    [{ value: "0612345678", countryCode: "36" }, "0612345678"],
+    // No country known: exactly as saved.
+    [{ value: "09012345678" }, "09012345678"],
+    [{ value: "9012345678" }, "9012345678"]
+  ]) assert.equal(without(saved), number, JSON.stringify(saved));
+});
+
+test("Italy's 0 stays after the country code", () => {
+  for (const codeShown of [true, false]) assert.equal(valueForField({ value: "+39 06 1234 5678" }, false, { codeShown }), "0612345678");
+});
+
+test("a country code is seen in the text beside a field", () => {
+  for (const text of ["(+81)", "Japan (日本): +81", "＋81", "+ 44"]) assert.equal(showsCallingCode(text), true, text);
+  for (const text of ["", "電話番号", "10+ minutes", "03-1234-5678", "A + B"]) assert.equal(showsCallingCode(text), false, text);
+});
+
+test("a Japanese mobile number splits 3-4-4", () => {
+  assert.deepEqual(boxLengths("09012345678", "81"), [3, 4, 4]);
+  assert.deepEqual(boxLengths("09012345678", ""), [3, 4, 4]);
+  assert.equal(boxLengths("0312345678", "81"), null);
+  assert.equal(boxLengths("07911123456", "44"), null);
 });
 
 test("the extension knows the same calling codes as the app", () => {

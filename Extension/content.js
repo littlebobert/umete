@@ -23,7 +23,7 @@
 
   const { deepQuerySelectorAll, isUserVisible } = UmeDOM;
   const { dateOrder, describesWholeDate, formatDateParts, parseDateParts } = UmeDate;
-  const { callingCodeFromOption, countryCodeDigits, digitsOnly, preferredCallingCodeOption, resolveCountryCode, valueForField: phoneValueForField } = UmePhone;
+  const { boxLengths, callingCodeFromOption, countryCodeDigits, digitsOnly, preferredCallingCodeOption, resolveCountryCode, showsCallingCode, valueForField: phoneValueForField } = UmePhone;
 
   function elementById(element, id) {
     const root = element.getRootNode?.();
@@ -597,9 +597,57 @@
     return UmeMatcher.bestMatch(savedEntries, describe(element));
   }
 
+  // A control that gives the country code of a number, by its name or by what it
+  // shows: Trip.com's is a button reading "(+81)" and named "Select your country".
+  function isCallingCodePicker(element) {
+    if (isCountryCodeField(element)) return true;
+    const text = [element.name, element.id, element.placeholder, labelFor(element), accessibleNameFor(element)].filter(Boolean).join(" ");
+    if (/国番号|国コード|国際電話|국가\s?(?:번호|코드)|国家代码|國碼|区号|區號/.test(text)) return true;
+    if (element instanceof HTMLSelectElement) return showsCallingCode(element.selectedOptions[0]?.text) || [...element.options].slice(0, 5).some((option) => showsCallingCode(option.text));
+    if (isCustomCombobox(element)) return showsCallingCode(element.textContent) || showsCallingCode(text);
+    return /^\s*[+＋]\s?\d{1,3}\s*$/.test(element.value || "");
+  }
+
+  // More text than this is the page's, not the field's.
+  const MAX_BESIDE_TEXT = 300;
+
+  // Whether the page shows a country code for this phone field: in the field's
+  // own hint, or in what stands around it, up to the next field that isn't part
+  // of the number. A number beside one goes without its leading 0.
+  function hasCallingCodeBeside(element) {
+    if (showsCallingCode([element.placeholder, labelFor(element), accessibleNameFor(element)].filter(Boolean).join(" "))) return true;
+    const elements = eligibleElements();
+    // The control before it, or before the phone field this one confirms.
+    let before = elements.indexOf(element) - 1;
+    while (before >= 0 && !isCallingCodePicker(elements[before]) && UmeMatcher.answerType(describe(elements[before])) === "phone") before -= 1;
+    if (before >= 0 && isCallingCodePicker(elements[before])) return true;
+    const others = elements.filter((other) => other !== element);
+    let node = element;
+    for (let depth = 0; depth < 6; depth += 1) {
+      node = composedParent(node);
+      if (!(node instanceof HTMLElement) || node === document.body || node.tagName === "FORM") return false;
+      const inside = others.filter((other) => node.contains(other));
+      if (inside.some(isCallingCodePicker)) return true;
+      if (inside.some((other) => !isPhonePartBox(other))) return false;
+      const names = [...node.querySelectorAll("[aria-label], [title]")].filter((named) => named !== element && isUserVisible(named))
+        .map((named) => `${named.getAttribute("aria-label") || ""} ${named.title || ""}`);
+      const text = [node.innerText, ...names].join(" ");
+      if (text.length > MAX_BESIDE_TEXT) return false;
+      if (showsCallingCode(text)) return true;
+    }
+    return false;
+  }
+
   function phoneParts(saved, element) {
     const callingCodeField = isCountryCodeField(element);
-    const value = phoneValueForField(saved, callingCodeField);
+    if (callingCodeField) {
+      const code = phoneValueForField(saved, true);
+      return code ? [code] : null;
+    }
+    const short = phoneValueForField(saved, false);
+    let value = hasCallingCodeBeside(element) ? short : phoneValueForField(saved, false, { codeShown: false });
+    // A box with room for exactly the number without its 0 says how it's wanted.
+    if (value !== short && element.maxLength === short.length) value = short;
     return value ? [value] : null;
   }
 
@@ -626,11 +674,20 @@
   // Starting at the matched box, the following boxes take the digits in
   // order, each up to its maxlength. Returns null unless the boxes hold the
   // whole number exactly, so a short run never gets a partial number.
-  function splitPhoneParts(element, digits) {
+  function splitPhoneParts(element, digits, code = "") {
     if (!isPhonePartBox(element) || element.maxLength >= digits.length) return null;
     const elements = eligibleElements();
     const start = elements.indexOf(element);
     if (start < 0) return null;
+    const lengths = boxLengths(digits, code);
+    if (lengths) {
+      const row = [element];
+      while (isPhonePartBox(elements[start + row.length]) && closeTogether(row[row.length - 1], elements[start + row.length])) row.push(elements[start + row.length]);
+      if (row.length === lengths.length && row.every((box, index) => box.maxLength >= lengths[index])) {
+        let from = 0;
+        return row.map((box, index) => ({ element: box, value: digits.slice(from, from += lengths[index]) }));
+      }
+    }
     const parts = [];
     let remaining = digits;
     for (let index = start; index < elements.length && remaining; index += 1) {
@@ -1074,7 +1131,7 @@
       }
       value = parts[parts.length - 1];
       const digits = digitsOnly(value);
-      let split = digits ? splitPhoneParts(element, digits) : null;
+      let split = digits ? splitPhoneParts(element, digits, countryCodeDigits(saved)) : null;
       // An area code box never gets the whole number.
       if (!split && digits && isAreaCodeBox(element)) {
         split = areaCodeSplit(element, digits);
@@ -1093,7 +1150,7 @@
         intentionallySkipped.add(element);
         return false;
       }
-      if (digits && !filledPhoneNumbers.has(digits)) filledPhoneNumbers.set(digits, element);
+      if (digits && !filledPhoneNumbers.has(withoutZero(digits))) filledPhoneNumbers.set(withoutZero(digits), element);
       if (split) return applySplitPhone(split);
     } else if (isDropdown(element)) {
       return applySelect(element, value);
@@ -1123,7 +1180,13 @@
     return element.id || element.name || "";
   }
 
-  function phoneUsedElsewhere(digits, element, split = null) {
+  // One number can stand in two fields with and without its leading 0.
+  function withoutZero(digits) {
+    return digits.replace(/^0/, "");
+  }
+
+  function phoneUsedElsewhere(number, element, split = null) {
+    const digits = withoutZero(number);
     const owner = filledPhoneNumbers.get(digits);
     // The field that got the number counts as used even after the site removes
     // it (a collapsed step), unless this is that same field re-rendered.
@@ -1220,7 +1283,7 @@
     const digits = digitsOnly(value);
     if (!written || !digits) return digits ? "different" : "empty";
     if (digits === written) return "same";
-    return digits.endsWith(written) ? "ends with it" : "different";
+    return digits.endsWith(withoutZero(written)) ? "ends with it" : "different";
   }
 
   // The phone number fields of the latest Fill with debug logging on, kept so
@@ -1237,6 +1300,8 @@
       wrote: valueShape(written),
       after: valueShape(element.value),
       afterDigits: digitsComparedWith(written, element.value),
+      savedWithCode: Boolean(countryCodeDigits(match)),
+      codeBesideField: hasCallingCodeBeside(element),
       applied,
       skipped: intentionallySkipped.has(element),
       stillInPage: element.isConnected

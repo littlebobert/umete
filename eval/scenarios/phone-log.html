@@ -17,7 +17,7 @@
   const field = document.getElementById("phone");
   field.addEventListener("input", () => {
     const digits = field.value.replace(/\D/g, "");
-    field.value = `0${digits.slice(0, 2)}-${digits.slice(2, 6)}-${digits.slice(6)}`;
+    field.value = digits.replace(/^0(\d\d)(\d{4})/, "+81 $1-$2-");
     setTimeout(() => {
       const copy = field.cloneNode();
       copy.value = "1234-5678";

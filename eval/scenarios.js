@@ -3,7 +3,7 @@
 // checked field by field. Unlike run.js, which scores the Chromium corpus with
 // page scripts off, these pages imitate one site's widgets closely.
 //
-// Usage: node scenarios.js [--only delta|american-booking|american|american-passport|priceline|gender-buttons|dates|country-codes|country-codes-canada|phone-log]
+// Usage: node scenarios.js [--only delta|american-booking|american|american-passport|priceline|gender-buttons|dates|country-codes|country-codes-canada|phone-log|phone-zero-…]
 
 const path = require("node:path");
 const { webkit } = require("playwright");
@@ -17,6 +17,30 @@ function typed(label, value, answerType) {
     ...(answerType ? { answerType } : {})
   };
 }
+
+// A number saved with its country code, on pages that show one and pages that don't.
+const PHONE_ZERO = [
+  ["plain", {"#phone": "09012345678"}],
+  ["full", {"#phone": "09012345678"}],
+  ["trip", {"#phone": "9012345678"}],
+  ["flat", {"#code option:checked": "81", "#phone": "9012345678", "#confirm": "9012345678"}],
+  ["kuni", {"#phone": "9012345678"}],
+  ["prefix", {"#phone": "9012345678"}],
+  ["flag", {"#phone": "9012345678"}],
+  ["hint", {"#phone": "9012345678"}],
+  ["boxes", {"#a": "090", "#b": "1234", "#c": "5678"}],
+  ["wide", {"#a": "090", "#b": "1234", "#c": "5678"}],
+  ["twice", {"#phone": "09012345678", "#confirm": "09012345678"}],
+  ["ten", {"#phone": "9012345678"}],
+  ["far", {"#phone": "09012345678", "#company": ""}]
+].flatMap(([layout, expect]) => [
+  ["", { value: "+81 9012345678" }], ["-saved-with-0", { value: "090-1234-5678", countryCode: "81" }]
+].map(([suffix, saved]) => ({
+  name: `phone-zero-${layout}${suffix}`,
+  page: `scenarios/phone-zero.html?${layout}`,
+  answers: [{ ...typed("Phone number", saved.value, "phone"), ...saved }],
+  expect
+})));
 
 const PERSON = [
   typed("First name", "Kenji"),
@@ -218,10 +242,17 @@ const SCENARIOS = [
     answers: [typed("Phone number", "+81 9012345678", "phone")],
     expect: { "#phone": "1234-5678" },
     phoneLog: {
-      afterFill: [{ field: "phoneNumber", before: "", wrote: "##########", after: "###-####-####", afterDigits: "ends with it", applied: false, skipped: false, stillInPage: true }],
+      afterFill: [{ field: "phoneNumber", before: "", wrote: "###########", after: "+## ##-####-####", afterDigits: "ends with it", savedWithCode: true, codeBesideField: false, applied: false, skipped: false, stillInPage: true }],
       later: [{ field: "phoneNumber", stillInPage: false, replacedByNewField: true, now: "####-####", nowDigits: "different" }]
     }
   },
+  {
+    name: "phone-zero-us",
+    page: "scenarios/phone-zero.html?plain",
+    answers: [typed("Phone number", "+1 4155550142", "phone")],
+    expect: { "#phone": "4155550142" }
+  },
+  ...PHONE_ZERO,
   {
     name: "country-codes-canada",
     page: "scenarios/country-codes.html",

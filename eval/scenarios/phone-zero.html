@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Phone numbers with and without a country code beside them</title>
+</head>
+<body>
+<!-- One number is filled once per page, so each layout is a page of its own:
+     phone-zero.html?plain and so on. A number goes without its leading 0 only
+     where the page shows a country code for it. -->
+<template id="plain"><label>電話番号 <input id="phone" type="tel" name="tel"></label></template>
+<template id="full"><label>Phone <input id="phone" type="tel" autocomplete="tel"></label> <p>We only call about your booking (10+ minutes notice).</p></template>
+<!-- Trip.com: a button that reads (+81), and a list with its own search box. -->
+<template id="trip"><div><span>電話番号*</span><div><div><div role="combobox" aria-haspopup="dialog" aria-expanded="false" tabindex="0" aria-label="国または地域を選択してください, 日本, 81"><div aria-hidden="true">(+81)</div></div>
+  <div style="display:none"><input type="text" role="searchbox" aria-label="国または地域"></div></div><div><input id="phone" name="phoneNumber" type="tel" placeholder="電話番号" aria-label="電話番号"></div></div></div></template>
+<template id="flat"><label>Country code <select id="code"><option value="">Choose</option><option value="1">United States +1</option><option value="81">Japan +81</option></select></label><label>Phone number <input id="phone" type="tel"></label><label>Confirm phone number <input id="confirm" type="tel"></label></template>
+<template id="kuni"><p><label>国番号 <input name="kuni" value="81" size="3"></label></p><p><label>電話番号 <input id="phone" type="tel"></label></p></template>
+<template id="prefix"><div><span>+81</span><input id="phone" type="tel" aria-label="Mobile phone"></div></template>
+<template id="flag"><div><button type="button" title="Japan (日本): +81">🇯🇵</button><input id="phone" type="tel" aria-label="Phone"></div></template>
+<template id="hint"><label>Phone <input id="phone" type="tel" placeholder="+81 90 1234 5678"></label></template>
+<template id="boxes"><div>電話番号 <input id="a" name="tel1" type="tel" maxlength="3">-<input id="b" name="tel2" type="tel" maxlength="4">-<input id="c" name="tel3" type="tel" maxlength="4"></div></template>
+<template id="wide"><div>電話番号 <input id="a" name="tel1" type="tel" maxlength="5">-<input id="b" name="tel2" type="tel" maxlength="4">-<input id="c" name="tel3" type="tel" maxlength="4"></div></template>
+<template id="twice"><label>電話番号 <input id="phone" type="tel"></label><label>電話番号（確認） <input id="confirm" type="tel" name="phone_confirm"></label></template>
+<template id="ten"><label>Phone <input id="phone" type="tel" maxlength="10"></label></template>
+<!-- The code belongs to another number, further down. -->
+<template id="far"><div><label>Mobile phone <input id="phone" type="tel"></label></div><div><label>Company <input id="company"></label></div><div><span>+81</span><input id="fax" type="tel" aria-label="Fax"></div></template>
+<form id="form"></form>
+<script>
+  document.getElementById("form").append(document.getElementById(location.search.slice(1)).content.cloneNode(true));
+</script>
+</body>
+</html>

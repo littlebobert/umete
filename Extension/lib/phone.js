@@ -38,18 +38,56 @@
     return leading.slice(0, 3);
   }
 
+  // Countries where a number written without its country code starts with a 0,
+  // on mobiles and landlines alike: +81 90-1234-5678 is 090-1234-5678 in Japan.
+  // A country that only sometimes does this is left out, since its numbers
+  // can't be told apart; a 0 the person saved is kept there all the same.
+  const LEADING_ZERO = new Set((
+    "20 27 31 32 33 41 43 44 46 49 60 61 62 63 64 66 81 82 84 90 92 94 212 234 254 353 358 359 380 381 385 386 421 "
+    + "886 971 972"
+  ).split(" "));
+  // Italy's and Ivory Coast's 0 is part of the number, and stays after the code.
+  const ZERO_AFTER_CODE = new Set(["39", "225"]);
+
   function localNumberDigits(saved, code) {
     let digits = digitsOnly(saved?.value);
     if (code && digits.startsWith(code)) digits = digits.slice(code.length);
     else if (!code && digits.length > 10 && digits.startsWith("1")) digits = digits.slice(1);
-    if (code && code !== "1" && digits.startsWith("0")) digits = digits.slice(1);
+    if (code && code !== "1" && !ZERO_AFTER_CODE.has(code) && digits.startsWith("0")) digits = digits.slice(1);
     return digits;
   }
 
-  function valueForField(saved, callingCodeField) {
+  // The number as written within its country, for a page that shows no country
+  // code: with its leading 0, whether or not it was saved with one.
+  function nationalNumberDigits(saved, code) {
+    const local = localNumberDigits(saved, code);
+    if (!code || code === "1" || !local || local.startsWith("0")) return local;
+    let digits = digitsOnly(saved?.value);
+    if (digits.startsWith(code)) digits = digits.slice(code.length);
+    if (digits.startsWith("0")) return digits;
+    // Short numbers, and Australia's 1300 and 1800 ones, have no 0.
+    const written = LEADING_ZERO.has(code) && local.length >= 9 && !(code === "61" && local.startsWith("1"));
+    return written ? `0${local}` : local;
+  }
+
+  // codeShown: whether the page shows a country code beside the field, as in
+  // "(+81) [        ]", where the number goes without its leading 0.
+  function valueForField(saved, callingCodeField, { codeShown = true } = {}) {
     const code = countryCodeDigits(saved);
     if (callingCodeField) return code;
-    return localNumberDigits(saved, code || (String(saved?.value ?? "").trim().startsWith("+") ? countryCodeDigits(saved) : ""));
+    return codeShown ? localNumberDigits(saved, code) : nationalNumberDigits(saved, code);
+  }
+
+  // Whether text beside a phone field shows a country code: "(+81)", "Japan: +81".
+  function showsCallingCode(text) {
+    return /[+＋]\s?\d{1,3}/.test(String(text || ""));
+  }
+
+  // How many digits go into each of three boxes for a Japanese mobile number:
+  // 090 | 1234 | 5678. Their maxlengths alone can't say, since many forms allow
+  // 5 digits in the first box, for area codes. Null for any other number.
+  function boxLengths(digits, code) {
+    return (code === "81" || !code) && /^0[5-9]0\d{8}$/.test(digits) ? [3, 4, 4] : null;
   }
 
   function callingCodeFromOption(value, label) {
@@ -107,5 +145,5 @@
     return { codes, saved: null, result: codes.length ? "conflicting saved country codes" : "no saved phone country code" };
   }
 
-  return { callingCodeFromOption, countryCodeDigits, digitsOnly, localNumberDigits, preferredCallingCodeOption, resolveCountryCode, valueForField };
+  return { boxLengths, callingCodeFromOption, countryCodeDigits, digitsOnly, localNumberDigits, preferredCallingCodeOption, resolveCountryCode, showsCallingCode, valueForField };
 });
