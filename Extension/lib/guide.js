@@ -88,10 +88,24 @@
     return text.length > maximum ? `${text.slice(0, maximum)}…` : text;
   }
 
+  // In a part that can't be used now, such as a closed pop-up a site keeps ready: marked
+  // so (inert), or held see-through over the page. See-through alone isn't enough, since
+  // some pages fade in each part as it's scrolled to.
+  function putAway(element) {
+    for (let part = element; part; part = part.getRootNode().host) if (part.closest("[inert]")) return true;
+    if (element.checkVisibility?.({ opacityProperty: true })) return false;
+    for (let part = element; (part = part.assignedSlot || part.parentElement || part.getRootNode().host);) {
+      const style = getComputedStyle(part);
+      if (style.opacity === "0" && style.position === "fixed") return true;
+    }
+    return false;
+  }
+
   function visible(element) {
     if (!element.getClientRects().length) return false;
     const style = getComputedStyle(element);
     if (style.visibility !== "visible") return false;
+    if (putAway(element)) return false;
     // Kept for the page's own use, behind the button that opens the real one.
     if (element.matches(TEXT_BOXES) && (element.closest("[aria-hidden=true]") || element.getBoundingClientRect().height < 8 || Number(style.opacity) < 0.1)) return false;
     if (style.opacity !== "0") return true;
