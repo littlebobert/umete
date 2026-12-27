@@ -470,6 +470,9 @@
   const guideStart = document.getElementById("guide-start");
   const guideDrive = document.getElementById("guide-drive");
   const GUIDE_STATE_KEY = "ume-guide";
+  // What they've typed and not started yet, for the tab they typed it in. Closing the
+  // popup throws the page away. Only in memory: it's gone when Safari quits.
+  const GUIDE_DRAFT_KEY = "ume-guide-draft";
   let guiding = false;
   let guideTab = null;
 
@@ -479,7 +482,8 @@
     // Guiding in another tab: here the button moves it to this one.
     const tab = guideTab = await activeTab().catch(() => null);
     guiding = Boolean(state && state.until > Date.now() && state.tabs.includes(tab?.id));
-    guideGoal.value = guiding ? state.goal : "";
+    const draft = (await api.storage.session.get(GUIDE_DRAFT_KEY))[GUIDE_DRAFT_KEY];
+    guideGoal.value = draft?.text && draft.tab === tab?.id ? draft.text : guiding ? state.goal : "";
     guideStart.textContent = t(guiding ? "guideStopGuiding" : "guideStart");
     // Once it's done, or only guiding, there may be something else to do for them.
     guideDrive.hidden = guiding && state.driving;
@@ -510,6 +514,7 @@
       throw new Error(started?.noBar ? t("guideNoBar") : started?.error || t("errCouldNotStart"));
     }
     show("");
+    api.storage.session.remove(GUIDE_DRAFT_KEY).catch(() => {});
     const access = await asking;
     await api.runtime.sendMessage({ type: "UME_GUIDE_LOG", event: `access to all websites: ${access}` });
     if (access === true) window.close();
@@ -537,6 +542,10 @@
     if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     guideDrive.click();
+  });
+  // At once, since the popup can close at any moment.
+  guideGoal.addEventListener("input", () => {
+    if (guideTab) api.storage.session.set({ [GUIDE_DRAFT_KEY]: { tab: guideTab.id, text: guideGoal.value } }).catch(() => {});
   });
   loadGuideState().catch(() => {});
 
