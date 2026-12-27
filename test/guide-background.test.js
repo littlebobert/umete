@@ -213,3 +213,13 @@ test("Safari's count is what goes wrong with other letters, and not with these",
   assert.equal(await UmeSession.get("draft"), undefined);
   delete globalThis.browser;
 });
+
+test("coming round to the same button is counted, and the model is told to take another way", async () => {
+  const guide = await guiding("Find a daruma case", () => ({ ok: true, guide: { page: "A shop.", steps: [] } }));
+  const page = { ...JAPANESE, language: "en", text: "A shop." };
+  await guide.send({ ...ask, page });
+  await guide.send({ type: "UME_GUIDE_AROUND", label: "Accessories" });
+  await guide.send({ ...ask, page });
+  assert.match(guide.of("UME_GUIDE_ASK")[1].trail[0], /"Accessories" was pressed here before.*another way/);
+  assert.equal((await guide.send({ type: "UME_GUIDE_HELLO", host: "yado.example", attempt: 1 })).rounds, 1);
+});

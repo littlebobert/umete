@@ -142,7 +142,7 @@
     log(`page ${message.host}: bar shown, background answered on try ${message.attempt}`);
     waiting.get(tab.id)?.();
     return {
-      active: true, first: state.first === message.page, driving: state.driving, goal: state.goal, own: UmeDrive.ownWords(state.goal, state.words), pressed: state.pressed, fillAnswer: state.fill[hostOf(tab)]
+      active: true, first: state.first === message.page, driving: state.driving, goal: state.goal, own: UmeDrive.ownWords(state.goal, state.words), pressed: state.pressed, rounds: state.rounds || 0, fillAnswer: state.fill[hostOf(tab)]
     };
   }
 
@@ -195,6 +195,16 @@
     log(`page ${hostOf(tab)}: nothing happened`);
     return change(tab, (state) => {
       if (state.trail.length) state.trail[state.trail.length - 1] += " Nothing happened, so that one leads nowhere.";
+    });
+  }
+
+  // It was about to press something it had pressed on this same page before.
+  function around(message, tab) {
+    log(`page ${hostOf(tab)}: came round to the same place`);
+    return change(tab, (state) => {
+      state.rounds = (state.rounds || 0) + 1;
+      const label = `"${String(message.label).slice(0, 60)}"`;
+      if (state.trail.length) state.trail[state.trail.length - 1] += ` ${label} was pressed here before and led back to this page, so it leads nowhere. Take another way, such as this site's own search.`;
     });
   }
 
@@ -329,6 +339,7 @@
     else if (message?.type === "UME_GUIDE_DRIVE" && tab) work = drive(message, tab);
     else if (message?.type === "UME_GUIDE_PRESSED" && tab) work = pressed(message, tab);
     else if (message?.type === "UME_GUIDE_NOTHING" && tab) work = nothing(tab);
+    else if (message?.type === "UME_GUIDE_AROUND" && tab) work = around(message, tab);
     else if (message?.type === "UME_GUIDE_FILL_ANSWER" && tab) work = fillAnswer(message, tab);
     else if (message?.type === "UME_GUIDE_NOTE" && tab) work = log(`page ${hostOf(tab)}: ${message.event}`);
     else return false;

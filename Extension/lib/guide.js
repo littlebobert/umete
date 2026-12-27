@@ -64,6 +64,8 @@
   let turn = null;
   let described = [];
   let pressed = [];
+  // How often it came back to something it had pressed already.
+  let rounds = 0;
   // The last page's reading, once Umete got them to what they wanted.
   let finished = null;
   let fillAnswer;
@@ -529,7 +531,7 @@
     // Without a step it looks once more, while a page still loads, before it says it's done.
     const reading = !guide || (driving && !step && !turn && finished !== guide);
     ui.page.textContent = reading ? "" : guide.page || "";
-    ui.say.textContent = message || step?.say || (!reading ? t(guide.nothing ? "driveNoResults" : finished === guide ? "driveFinished" : "guideNothing") : t("guideReading"));
+    ui.say.textContent = message || step?.say || (!reading ? t(guide.circles ? "driveCircles" : guide.nothing ? "driveNoResults" : finished === guide ? "driveFinished" : "guideNothing") : t("guideReading"));
     if (!message && guide?.steps.length > 1) ui.say.textContent = `${index + 1}/${guide.steps.length}  ${ui.say.textContent}`;
     ui.careful.hidden = Boolean(message) || !step?.careful;
     note = note || turn?.note || "";
@@ -752,6 +754,8 @@
     if (step.control == null) {
       // Something to know, such as an error, before the steps that do something.
       const last = index >= guide.steps.length - 1;
+      // It isn't to be had here: there's nothing to carry on with.
+      if (guide.nothing && last) return finish();
       if (step.careful || (last && !index && Date.now() - typedAt > 10_000)) return wait("yours", t("driveReady"));
       turn = { act: "press", note: "" };
       return awaitPage(last ? 6000 : 3500, last ? () => wait("yours", t("driveReady")) : advance);
@@ -775,13 +779,24 @@
     if (control.kind === "checkbox" || control.kind === "radio") control.named = namedBox(own, control.label);
     control.searches = Boolean(step.enter) && canSearch(element);
     const repeated = pressed.includes(keyOf(control, step.set ?? (control.kind === "list" ? step.choice : step.failed ? step.type : undefined)));
-    const entered = pressed.includes(keyOf(control, ENTER));
-    const { act, why, enter } = decide(step, control, page, { presses: pressed.length, repeated, entered, fill: fillAnswer });
+    const box = control.disabled ? searchBoxOf(element) : null;
+    control.typedIn = Boolean(box);
+    const entered = pressed.includes(keyOf(box ? facts(box).control : control, ENTER));
+    const { act, why, enter } = decide(step, control, page, { presses: pressed.length, repeated, entered, rounds, fill: fillAnswer });
     log(`${act}: ${why}`);
     if (act === "skip") return advance();
     if (act === "press") {
       wait("press", t("driveDoing"));
       return void (driveTimer = setTimeout(() => press(element, control), 1300));
+    }
+    if (act === "search") {
+      wait("press", t("driveDoing"));
+      return void (driveTimer = setTimeout(() => pressEnter(box, facts(box).control), 1000));
+    }
+    if (act === "around") return void goAround(control);
+    if (act === "stuck") {
+      guide = { ...guide, steps: [], circles: true };
+      return finish();
     }
     if (act === "type") {
       wait("press", t("driveTyping", text));
@@ -800,6 +815,15 @@
     if (act === "fill") return fillAndGoOn(element);
     if (act === "choose") return void choose(element, control, step.choice);
     wait("yours", t(why === "repeated" ? "driveRepeated" : why === "captcha" ? "driveCaptcha" : why === "secret" ? "driveSecret" : "driveYours"));
+  }
+
+  // Once more with the model told so: the way back here isn't the way to it.
+  async function goAround(control) {
+    rounds += 1;
+    turn = { act: "press", note: t("driveWaiting") };
+    render();
+    await api.runtime.sendMessage({ type: "UME_GUIDE_AROUND", label: control.label }).catch(() => null);
+    if (ui && driving && !asking) ask(true);
   }
 
   // What it says to do next may still be on its way, such as a suggestion to pick.
@@ -927,6 +951,12 @@
       inSearch: Boolean(element.closest("[role=search], search")),
       others: Boolean(form) && [...form.querySelectorAll("textarea, input[type=password], input[type=email], input[type=tel], input[type=file]")].some((field) => field !== element && visible(field))
     });
+  }
+
+  // The box a search button is for, once it has their words in it.
+  function searchBoxOf(button) {
+    if (!button.form || !button.matches("button:not([type=button], [type=reset]), input[type=submit], input[type=image]")) return null;
+    return [...button.form.elements].find((field) => field.matches("input") && visible(field) && canSearch(field) && field.value && fromGoal(own, field.value)) || null;
   }
 
   // For a search with no button to press.
@@ -1297,7 +1327,7 @@
         if (typeof reply?.active !== "boolean") continue;
         if (reply.active) {
           const other = goal !== reply.goal;
-          ({ goal, own, pressed, fillAnswer } = reply);
+          ({ goal, own, pressed, rounds, fillAnswer } = reply);
           driving = reply.driving;
           stalled = false;
           // They went back by themselves, so they've taken over. The page it was started on

@@ -469,6 +469,9 @@
   "driveNoResults": {
     "message": "No results. You could ask in other words."
   },
+  "driveCircles": {
+    "message": "Umete kept coming back to the same place, so it stopped. This site may not have it."
+  },
   "driveFinished": {
     "message": "Done. Here’s what you asked for."
   },

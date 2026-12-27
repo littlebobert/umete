@@ -469,6 +469,9 @@
   "driveNoResults": {
     "message": "見つかりませんでした。別の言葉で頼んでみてください。"
   },
+  "driveCircles": {
+    "message": "同じところに戻ってしまうため、停止しました。このサイトにはないのかもしれません。"
+  },
   "driveFinished": {
     "message": "完了しました。ご希望のページです。"
   },

@@ -21,7 +21,11 @@
   ];
   const CODE = /one[- ]?time|verification code|security code|passcode|\b(?:otp|pin|cvc|cvv)\b|認証コード|認証番号|確認コード|確認番号|ワンタイム|暗証番号|セキュリティコード|画像認証|captcha|인증\s*(?:번호|코드)|일회용|비밀번호|验证码|驗證碼/i;
   // Looking something up sends nothing about the person.
-  const SEARCH = /^\W*(?:search|find|look up|(?:show|see|view)(?: all)?(?: [\d.,]+\+?)? (?:results|properties|places|stays|homes|items)|apply (?:all )?filters?|検索|[\d,]+\s*件(?:の結果)?を(?:表示|見る)|結果を(?:表示|見る)|さがす|探す|검색|찾기|suchen|finden|搜索|搜尋|查找)/i;
+  const SEARCH = /^\W*(?:(?:submit|start|run) (?:your |the |a )?search\W*$|search|find|look up|(?:show|see|view)(?: all)?(?: [\d.,]+\+?)? (?:results|properties|places|stays|homes|items)|apply (?:all )?filters?|検索|[\d,]+\s*件(?:の結果)?を(?:表示|見る)|結果を(?:表示|見る)|さがす|探す|검색|찾기|suchen|finden|搜索|搜尋|查找)/i;
+  // Sends a search, however it's put.
+  const SENDS_SEARCH = /^\W*(?:submit|start|run) (?:your |the |a )?search\W*$/i;
+  // Often the only way out of something that opened over the page.
+  const CLOSES = /^\W*(?:close|dismiss|schließen)\b.{0,30}$|^.{0,20}(?:閉じる|とじる|닫기|关闭|關閉)$/iu;
   // An order to list things in, or a way to search: neither says anything about the person.
   const ORDER = /^\W*(?:sort(?:ed)?(?: by)?\b.*|(?:price|cost|rating|distance|name|title|date)\b[\s:,(–—-]*(?:low|high|near|new|old|asc|desc|a ?(?:to|[-–]) ?z|z ?(?:to|[-–]) ?a)[\w\s)–—-]*|(?:lowest|highest|newest|oldest|nearest|cheapest|closest|latest)(?: (?:price|cost|rating|rated|distance))?(?: first)?|(?:most (?:recent|popular|relevant|liked|viewed|downloaded)|best (?:match|rated|selling)|top[- ]rated|relevance|popularity|recommended)(?: first)?)\W*$|順(?:に(?:並べ|表示).{0,6})?$|순$|^preis\b.*(?:auf|ab)steigend/iu;
   const WAY_TO_SEARCH = /^\W*(?:search|find|look up)(?: by| for| in| with)?\b.{0,40}$|(?:検索|探|さが|調べ)(?:する|す|る)?$|(?:검색|찾기)$/iu;
@@ -29,6 +33,8 @@
   const MAX_COUNT = 99;
   // How many more times a search that found nothing is tried in other words.
   const MAX_OTHERS = 2;
+  // How often another way is looked for after coming back to a button already pressed.
+  const MAX_ROUNDS = 2;
   const PRESSABLE = new Set(["button", "link", "tab", "menuitem", "option", "day"]);
   const TYPED = new Set(["text", "search", "email", "tel", "url", "number", "date", "month", "text box"]);
 
@@ -263,7 +269,7 @@
 
   function isFinal(label) {
     const text = String(label || "").normalize("NFKC");
-    return FINAL.some((words) => words.test(text));
+    return FINAL.some((words) => words.test(text)) && !SENDS_SEARCH.test(text);
   }
 
   /**
@@ -272,11 +278,11 @@
    * control: kind, label, filled, disabled, as guide.js describes it to the model, and
    *   secret (a password, a code or a card), external (tel:, mailto:, a download),
    *   sends (it submits a form, or stands on a page that isn't a form but has been filled in),
-   *   holds (it has what the step would type or choose), theirs (what's in it comes from what they asked for), searches (a box to search with: searchBox), named (a box to tick that they named), value (a counter's number), byHand (they answered it themselves).
+   *   holds (it has what the step would type or choose), theirs (what's in it comes from what they asked for), searches (a box to search with: searchBox), named (a box to tick that they named), typedIn (the button of a search form whose box has their words in it), value (a counter's number), byHand (they answered it themselves).
    * page: signIn (the control is in a sign-in form), hasData (the person's details are in what it would send), login (a sign-in form
    *   whose password they entered just now), search (the control is in a form that only looks things up), saved (their saved details were filled in here), captcha.
    * so far: presses, repeated (this control, on this same page, was pressed before), entered (Enter was, in this box),
-   *   fill ("yes", "no" or undefined: their answer about their saved details on this site).
+   *   rounds (how often it came back to something it had pressed), fill ("yes", "no" or undefined: their answer about their saved details on this site).
    *
    * step.type is text the background script found in what they asked for (typing).
    *
@@ -287,6 +293,7 @@
    * step.enter: press Enter once it's typed, for a search with no button.
    *
    * Returns act: "press", "type" (and with enter, Enter after it), "enter", "count", "fill", "choose",
+   * "search" (Enter in the search box, in place of its button), "around" (look for another way), "stuck" (stop: it goes round in circles),
    * "skip" (done already), "ask" (press after their OK), "ask-fill" or "yours" (only they can), with why.
    */
   function decide(step, control, page = {}, soFar = {}) {
@@ -337,9 +344,13 @@
     if (!PRESSABLE.has(control.kind)) {
       return control.checked || control.filled ? { act: "skip", why: "done" } : { act: "yours", why: control.kind };
     }
+    // Some sites only light their search button up for keys pressed by a finger.
+    if (control.disabled && control.typedIn && !step.careful && !page.saved && !page.captcha && !soFar.entered) return { act: "search", why: "its button is off" };
     if (control.disabled) return { act: "yours", why: "disabled" };
     if (control.external) return { act: "yours", why: "leaves the page" };
-    if (soFar.repeated) return { act: "yours", why: "repeated" };
+    // Handing it over would only lead them round the same way. What opened it is what's
+    // repeated, not closing it.
+    if (soFar.repeated && !CLOSES.test(control.label || "")) return { act: (soFar.rounds || 0) < MAX_ROUNDS ? "around" : "stuck", why: "repeated" };
     if (page.captcha && control.sends) return { act: "yours", why: "captcha" };
     if (!control.label) return { act: "ask", why: "no label" };
     if (step.careful) return { act: "ask", why: "careful" };

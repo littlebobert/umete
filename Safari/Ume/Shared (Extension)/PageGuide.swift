@@ -136,8 +136,12 @@ enum PageGuide {
     set it, where the page has a list, a choice or a button for it, even if another one is chosen now.
     - Choosing among results, such as hotels, products or times, is theirs: once the results are shown as they \
     wanted, give no steps, unless what they want says which one.
-    - If this page is what a search found and it says that's nothing, such as no results or 0 products, add \
-    "nothing": true beside "page", even if it suggests something else instead. Otherwise leave "nothing" out.
+    - If this page is what a search found and what they want isn't there, such as no results, 0 products or only \
+    other things, add "nothing": true beside "page", even if it suggests something else instead. Otherwise leave "nothing" out.
+    - If it isn't on the pages where it would be, use the site's own search, if you haven't yet. If that didn't find \
+    it either, this site doesn't have it: say so in one step with no control, and add "nothing": true. Don't go on to \
+    other sites, shops or stores.
+    - A shopping bag or cart holds only what they put in it: it's no place to look for something.
     - Don't log out, go back to the start, or follow advertisements.
     - Once the page is where they wanted to be, such as an open chat or the form they asked for, give no steps, \
     and let "page" say that they're there and what's left for them to do.

@@ -469,6 +469,9 @@
   "driveNoResults": {
     "message": "결과가 없습니다. 다른 말로 요청해 보세요."
   },
+  "driveCircles": {
+    "message": "같은 곳으로 계속 돌아와서 멈췄습니다. 이 사이트에는 없을 수도 있습니다."
+  },
   "driveFinished": {
     "message": "완료했습니다. 요청하신 페이지입니다."
   },

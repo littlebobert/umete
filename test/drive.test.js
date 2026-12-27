@@ -68,9 +68,29 @@ test("boxes to tick and unclear choices are theirs", () => {
   assert.equal(act(list, { step: { choice: "解約", careful: true } }), "yours");
 });
 
+test("a search whose button stays off is sent with Enter", () => {
+  const button = { kind: "button", label: "Submit search", disabled: true, typedIn: true, sends: true };
+  assert.equal(act(button), "search");
+  assert.equal(act({ ...button, typedIn: false }), "yours");
+  assert.equal(act(button, { soFar: { entered: true } }), "yours");
+  assert.equal(act(button, { page: { saved: true } }), "yours");
+  assert.equal(act(button, { page: { captcha: true } }), "yours");
+  assert.equal(act(button, { step: { careful: true } }), "yours");
+  // Once it's on, it looks something up, however it says so.
+  assert.equal(act({ ...button, disabled: false }), "press");
+  assert.equal(act({ kind: "button", label: "Submit", sends: true }), "ask");
+  assert.equal(act({ kind: "button", label: "Submit search and order", sends: true }), "ask");
+});
+
 test("it stops when it goes in circles, meets a CAPTCHA, or would leave the page", () => {
   const next = { kind: "button", label: "次へ", sends: true };
-  assert.equal(act(next, { soFar: { repeated: true } }), "yours");
+  // Another way is looked for twice. Handing the same press over would only go round again.
+  assert.equal(act(next, { soFar: { repeated: true } }), "around");
+  assert.equal(act(next, { soFar: { repeated: true, rounds: 1 } }), "around");
+  assert.equal(act(next, { soFar: { repeated: true, rounds: 2 } }), "stuck");
+  // Whatever opened over the page has to be closed each time.
+  for (const label of ["Close", "閉じる", "Close menu"]) assert.equal(act({ kind: "button", label }, { soFar: { repeated: true, rounds: 2 } }), "press");
+  assert.equal(act({ kind: "button", label: "Close account" }, { soFar: { repeated: true } }), "ask");
   assert.equal(act(next, { soFar: { presses: MAX_PRESSES } }), "yours");
   assert.equal(act(next, { page: { captcha: true } }), "yours");
   assert.equal(act({ kind: "link", label: "0120-000-000", external: true }), "yours");
