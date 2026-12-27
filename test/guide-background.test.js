@@ -5,10 +5,26 @@ const test = require("node:test");
 const vm = require("node:vm");
 const UmeDrive = require("../Extension/lib/drive.js");
 
+// Session storage as Safari counts it: what's there in characters, but the old value taken
+// off, and the new one put on, in bytes. Less than nothing comes out as far too much.
+function safariSession(store = {}) {
+  const bytes = (text) => text.length * (/[^\x00-\xff]/.test(text) ? 2 : 1);
+  return {
+    store,
+    get: async (key) => key in store ? { [key]: JSON.parse(store[key]) } : {},
+    set: async (values) => {
+      let total = Object.entries(store).reduce((sum, [key, text]) => sum + key.length + text.length, 0);
+      for (const [key, value] of Object.entries(values)) total += bytes(JSON.stringify(value)) + key.length - (key in store ? key.length + bytes(store[key]) : 0);
+      if (total < 0 || total > 10 * 1024 * 1024) throw new Error("Invalid call to browser.storage.session.set(). Exceeded storage quota.");
+      for (const [key, value] of Object.entries(values)) store[key] = JSON.stringify(value);
+    },
+    remove: async (key) => { delete store[key]; }
+  };
+}
+
 // The background script itself, with Safari and the app stood in for.
 async function guiding(goal, native, { driving = true, page } = {}) {
   const sent = [];
-  let session = {};
   let listener;
   const tab = { id: 7, url: "https://yado.example/search" };
   const event = { addListener() {} };
@@ -19,11 +35,7 @@ async function guiding(goal, native, { driving = true, page } = {}) {
       onMessage: { addListener: (added) => { listener = added; } }
     },
     storage: {
-      session: {
-        get: async (key) => structuredClone({ [key]: session[key] }),
-        set: async (values) => { session = { ...session, ...structuredClone(values) }; },
-        remove: async (key) => { delete session[key]; }
-      },
+      session: safariSession(),
       local: { get: async () => ({}), set: async () => {} }
     },
     scripting: {
@@ -35,8 +47,8 @@ async function guiding(goal, native, { driving = true, page } = {}) {
   function send(message, sender = { tab }) {
     return new Promise((resolve) => { if (!listener(message, sender, resolve)) resolve(undefined); });
   }
-  const file = path.join(__dirname, "../Extension/lib/guide-background.js");
-  vm.runInNewContext(fs.readFileSync(file, "utf8"), { browser, UmeDrive, URL, setTimeout, clearTimeout, Date, Map, console });
+  const source = ["session.js", "guide-background.js"].map((file) => fs.readFileSync(path.join(__dirname, "../Extension/lib", file), "utf8")).join("\n");
+  vm.runInNewContext(source, { browser, UmeDrive, URL, setTimeout, clearTimeout, Date, Map, console });
   assert.ok((await send({ type: "UME_GUIDE_START", tabId: 7, goal, driving }, {})).ok);
   return { send, sent, of: (type) => sent.filter((message) => message.type === type) };
 }
@@ -176,4 +188,28 @@ test("asks for nothing in full when their own words do", async () => {
   const guide = await guiding("hotels in Kyoto", () => typing("Kyoto"));
   assert.equal((await guide.send({ ...ask, page: ENGLISH })).guide.steps[0].type, "Kyoto");
   assert.equal(guide.of("UME_GUIDE_WORDS").length, 0);
+});
+
+test("keeps going when what it remembers gets shorter, whatever letters were in it", async () => {
+  const pages = ["Results for January 16–18 in 京都 😀. ".repeat(12), ...Array(12).fill("A list.")];
+  const guide = await guiding("hotels in Kyoto", (message) => message.type === "UME_GUIDE_WORDS" ? { ok: true, words: [] }
+    : { ok: true, guide: { page: pages.shift(), steps: [{ say: "Press it", control: 0 }] } });
+  for (let page = 0; page < 13; page += 1) assert.equal((await guide.send(ask)).ok, true);
+  const trail = guide.of("UME_GUIDE_ASK")[1].trail;
+  assert.ok(trail[0].includes("16–18 in 京都 😀"));
+});
+
+test("Safari's count is what goes wrong with other letters, and not with these", async () => {
+  const session = safariSession();
+  await session.set({ draft: { text: "京都のホテルを探して" } });
+  await assert.rejects(session.set({ draft: { text: "" } }), /quota/);
+  globalThis.browser = { storage: { session: safariSession() } };
+  const UmeSession = require("../Extension/lib/session.js");
+  for (const text of ["京都のホテルを探して 😀 “–”", ""]) {
+    await UmeSession.set("draft", { text });
+    assert.deepEqual(await UmeSession.get("draft"), { text });
+  }
+  await UmeSession.remove("draft");
+  assert.equal(await UmeSession.get("draft"), undefined);
+  delete globalThis.browser;
 });

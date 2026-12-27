@@ -37,7 +37,7 @@
   }
 
   async function currentState() {
-    const state = (await api.storage.session.get(STATE_KEY))[STATE_KEY];
+    const state = await UmeSession.get(STATE_KEY);
     if (!state) return null;
     if (state.until > Date.now()) return state;
     await stop("time ran out");
@@ -88,11 +88,9 @@
 
   async function start({ tabId, goal, driving }) {
     await stop("started again");
-    await api.storage.session.set({
-      [STATE_KEY]: {
-        tabs: [tabId], goal: String(goal || "").slice(0, 300), until: Date.now() + LASTS_MS, trail: [],
-        driving: Boolean(driving && goal), pressed: [], fill: {}, words: {}
-      }
+    await UmeSession.set(STATE_KEY, {
+      tabs: [tabId], goal: String(goal || "").slice(0, 300), until: Date.now() + LASTS_MS, trail: [],
+      driving: Boolean(driving && goal), pressed: [], fill: {}, words: {}
     });
     await log(driving ? "started driving" : "started");
     await register();
@@ -110,8 +108,8 @@
   }
 
   async function stop(reason) {
-    const state = (await api.storage.session.get(STATE_KEY))[STATE_KEY];
-    await api.storage.session.remove(STATE_KEY);
+    const state = await UmeSession.get(STATE_KEY);
+    await UmeSession.remove(STATE_KEY);
     await api.scripting.unregisterContentScripts({ ids: [SCRIPT_ID] }).catch(() => {});
     if (state) await log(`stopped: ${reason}`);
     for (const tabId of state?.tabs || []) {
@@ -134,12 +132,12 @@
       }
       state.tabs.push(tab.id);
       delete state.opens;
-      await api.storage.session.set({ [STATE_KEY]: state });
+      await UmeSession.set(STATE_KEY, state);
     }
     // The page it was started on, by when that page came to be: each answer may be missed.
     if (state.first == null) {
       state.first = Number(message.page) || 0;
-      await api.storage.session.set({ [STATE_KEY]: state });
+      await UmeSession.set(STATE_KEY, state);
     }
     log(`page ${message.host}: bar shown, background answered on try ${message.attempt}`);
     waiting.get(tab.id)?.();
@@ -156,7 +154,7 @@
     const state = await currentState();
     if (!state?.tabs.includes(tab.id)) return { ok: false, stopped: true };
     if (edit(state) === false) return { ok: false };
-    await api.storage.session.set({ [STATE_KEY]: state });
+    await UmeSession.set(STATE_KEY, state);
     return { ok: true };
   }
 
@@ -290,7 +288,8 @@
     const now = await currentState();
     if (now) {
       now.trail = [...now.trail, `${host}: ${result.guide.page}`].slice(-TRAIL_LENGTH);
-      await api.storage.session.set({ [STATE_KEY]: now });
+      // Only the trail: not worth losing the answer over.
+      await UmeSession.set(STATE_KEY, now).catch((error) => log(`could not save the trail: ${error.message}`));
     }
     return { ok: true, guide: result.guide, own };
   }

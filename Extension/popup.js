@@ -478,11 +478,11 @@
 
   async function loadGuideState() {
     if (!api.scripting?.registerContentScripts) return;
-    const state = (await api.storage.session.get(GUIDE_STATE_KEY))[GUIDE_STATE_KEY];
+    const state = await UmeSession.get(GUIDE_STATE_KEY);
     // Guiding in another tab: here the button moves it to this one.
     const tab = guideTab = await activeTab().catch(() => null);
     guiding = Boolean(state && state.until > Date.now() && state.tabs.includes(tab?.id));
-    const draft = (await api.storage.session.get(GUIDE_DRAFT_KEY))[GUIDE_DRAFT_KEY];
+    const draft = await UmeSession.get(GUIDE_DRAFT_KEY);
     guideGoal.value = draft?.text && draft.tab === tab?.id ? draft.text : guiding ? state.goal : "";
     guideStart.textContent = t(guiding ? "guideStopGuiding" : "guideStart");
     // Once it's done, or only guiding, there may be something else to do for them.
@@ -514,7 +514,7 @@
       throw new Error(started?.noBar ? t("guideNoBar") : started?.error || t("errCouldNotStart"));
     }
     show("");
-    api.storage.session.remove(GUIDE_DRAFT_KEY).catch(() => {});
+    UmeSession.remove(GUIDE_DRAFT_KEY).catch(() => {});
     const access = await asking;
     await api.runtime.sendMessage({ type: "UME_GUIDE_LOG", event: `access to all websites: ${access}` });
     if (access === true) window.close();
@@ -545,7 +545,7 @@
   });
   // At once, since the popup can close at any moment.
   guideGoal.addEventListener("input", () => {
-    if (guideTab) api.storage.session.set({ [GUIDE_DRAFT_KEY]: { tab: guideTab.id, text: guideGoal.value } }).catch(() => {});
+    if (guideTab) UmeSession.set(GUIDE_DRAFT_KEY, { tab: guideTab.id, text: guideGoal.value }).catch(() => {});
   });
   loadGuideState().catch(() => {});
 
