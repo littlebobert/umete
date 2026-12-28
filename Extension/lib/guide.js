@@ -56,6 +56,8 @@
   let changeTimer = null;
   let observer = null;
   let ringed = null;
+  // What the bar last told screen readers.
+  let spoken = "";
   // Driving: `turn` is what the bar is doing or waiting for about the current step.
   let driving = false;
   let goal = "";
@@ -453,7 +455,7 @@
     /* A window with room beside the page: out of the way of its middle. */
     @media (min-width: 800px) { .bar { left: auto; right: 16px; bottom: 16px; width: 400px; } .pill { right: 16px; bottom: 16px; } }
     .bar.typing { top: calc(8px + var(--top, 0px)); bottom: auto; left: calc(8px + var(--left, 0px)); right: auto; width: calc(var(--width, 100vw) - 16px); box-sizing: border-box; padding: 8px 12px; pointer-events: none; }
-    .bar.typing > :not(.say) { display: none; }
+    .bar.typing > :not(.talk), .bar.typing .talk > :not(.say) { display: none; }
     .bar.typing .say { font-size: 14px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
     .bar.away { visibility: hidden; }
     .bar.zoomed, .pill.zoomed { right: auto; bottom: auto; margin: 0; transform-origin: 0 0; top: calc(var(--bottom) - env(safe-area-inset-bottom) / var(--scale)); }
@@ -464,6 +466,10 @@
     .say { margin: 0 2px; font-size: 16px; font-weight: 600; max-height: 30vh; overflow: auto; }
     .careful { margin: 4px 2px 0; color: #a01f35; font-size: 13px; font-weight: 600; }
     .note { margin: 4px 2px 0; color: #766963; font-size: 13px; }
+    /* Only a place for a screen reader to land: there's nothing in it to press. */
+    .talk { outline: none; }
+    /* Only for screen readers. */
+    .voice { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
     button { font: 600 14px -apple-system, BlinkMacSystemFont, sans-serif; min-height: 40px; min-width: 40px; padding: 0 12px; border-radius: 11px;
       border: 1px solid #d8c8c0; background: #fff; color: #3b302b; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -471,6 +477,21 @@
     button.small { position: absolute; top: 4px; right: 4px; border: 0; background: none; color: #766963; }
     .ring { position: fixed; z-index: 2147483646; pointer-events: none; border: 3px solid #b72c46; border-radius: 10px;
       box-shadow: 0 0 0 4px rgb(183 44 70 / 25%); animation: pulse 1.2s ease-in-out infinite alternate; }
+    /* An iPhone or iPad: as large as they've set text to be, up to where the bar would
+       leave no room for the page. Then its text scrolls, and its buttons, Stop with them, stay. */
+    @media (hover: none) and (pointer: coarse) {
+      .bar, .pill { font: -apple-system-body; line-height: 1.35; }
+      .bar { display: flex; flex-direction: column; max-height: 60vh; }
+      .page, .row { flex: none; }
+      .talk { flex: 0 1 auto; min-height: 3em; overflow: auto; }
+      .bar.typing .talk { min-height: 0; }
+      .say { font-size: min(.94em, 30px); max-height: none; }
+      .page, .careful, .note { font-size: min(.8em, 26px); }
+      .page { margin-right: 44px; }
+      .bar.typing .say { font-size: min(.82em, 22px); }
+      button { font-size: min(.84em, 26px); padding: 6px 12px; max-width: 100%; }
+      .pill { font-size: min(.9em, 26px); }
+    }
     @keyframes pulse { to { box-shadow: 0 0 0 9px rgb(183 44 70 / 12%); } }
     @media (prefers-reduced-motion: reduce) { .ring { animation: none; } }
     [hidden] { display: none !important; }
@@ -501,12 +522,14 @@
     const parts = {
       host,
       bar: make("div", "bar"),
-      pill: make("button", "pill", "Umete", () => minimize(false)),
+      pill: make("button", "pill", "Umete", () => { minimize(false); ui.talk.focus({ preventScroll: true }); }),
       ring: make("div", "ring"),
       page: make("p", "page"),
       say: make("p", "say"),
       careful: make("p", "careful", t("guideCareful")),
       note: make("p", "note"),
+      talk: make("div", "talk"),
+      voice: make("div", "voice"),
       ok: make("button", "primary", "", (event) => { if (event.isTrusted) allow(true); }),
       no: make("button", "", t("driveNo"), () => allow(false)),
       show: make("button", "primary", t("guideShow"), showMe),
@@ -523,12 +546,21 @@
     parts.again.setAttribute("aria-label", t("guideAgain"));
     parts.bar.setAttribute("role", "region");
     parts.bar.setAttribute("aria-label", "Umete");
-    parts.say.setAttribute("aria-live", "polite");
-    const small = make("button", "small", "–", () => minimize(true));
+    parts.pill.setAttribute("aria-expanded", "false");
+    // What the page's language is says nothing about the bar's: without this an English
+    // step on a Japanese site is read out as if it were Japanese.
+    host.lang = navigator.language;
+    // All it has to say as one thing to land on, and one to find among the headings.
+    parts.talk.setAttribute("role", "heading");
+    parts.talk.setAttribute("aria-level", "2");
+    parts.talk.tabIndex = -1;
+    parts.talk.append(parts.say, parts.careful, parts.note);
+    parts.voice.setAttribute("aria-live", "polite");
+    const small = make("button", "small", "–", () => { minimize(true); ui.pill.focus({ preventScroll: true }); });
     small.setAttribute("aria-label", t("guideMinimize"));
     const row = make("div", "row");
     row.append(parts.ok, parts.no, parts.show, parts.carry, parts.drive, parts.fill, parts.back, parts.next, parts.again, parts.stop);
-    parts.bar.append(parts.page, parts.say, parts.careful, parts.note, row, small);
+    parts.bar.append(parts.page, parts.talk, row, small, parts.voice);
     parts.pill.hidden = parts.ring.hidden = true;
     root.append(style, parts.ring, parts.bar, parts.pill);
     return parts;
@@ -563,6 +595,30 @@
     ui.back.hidden = driving || Boolean(message) || index === 0;
     ui.next.hidden = driving || Boolean(message) || !guide || index >= guide.steps.length - 1;
     ui.again.hidden = asking || driving;
+    speak();
+  }
+
+  // For screen readers: what the bar says, once each time it changes. When it needs
+  // them, they're taken to it, or they'd have to find it at the end of the page.
+  function speak() {
+    const words = [ui.say, ui.careful, ui.note].filter((part) => !part.hidden && part.textContent)
+      .map((part) => part.textContent.trim().replace(/([^.!?。！？…])$/u, "$1.")).join(" ");
+    if (words === spoken) return;
+    spoken = words;
+    ui.talk.setAttribute("aria-label", words);
+    if (driving && turn && turn.act !== "press" && !ui.bar.hidden && mayTakeFocus()) {
+      ui.voice.textContent = "";
+      // Never a button: Return or Space, meant for the page, would press it.
+      ui.talk.focus({ preventScroll: true });
+    } else ui.voice.textContent = words;
+  }
+
+  // Not from a box they're in, nor from a list or pop-up that would close without it.
+  function mayTakeFocus() {
+    const active = document.activeElement;
+    if (!active || active === document.body || active === document.documentElement || active === ui.host) return true;
+    return !focused().matches("input, select, textarea, [contenteditable]:not([contenteditable=false]), [aria-expanded=true], [role=option], [role=menuitem]")
+      && !active.closest("dialog[open], [aria-modal=true], [role=dialog], [role=listbox], [role=menu], [role=grid]");
   }
 
   function elementOf(step) {
@@ -602,15 +658,27 @@
     return box.width < 12 && element.labels?.[0] ? element.labels[0] : element;
   }
 
+  const gentle = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+
   function showMe() {
     const element = elementOf(guide?.steps[index]);
     if (!element) return render("", t("guideGone"));
-    ringTarget(element).scrollIntoView({ block: "center", behavior: "smooth" });
+    ringTarget(element).scrollIntoView({ block: "center", behavior: gentle() });
     ring(element);
     // In the tap itself, so iOS brings up the keyboard, with Passwords above it.
-    if (isField(element) && !element.matches("select") && !["checkbox", "radio", "button", "submit", "image", "file"].includes(element.type)) {
-      element.focus({ preventScroll: true });
-    }
+    // Anything else as well, since a ring is nothing to someone who can't see it. Not a
+    // list, which iOS would open, nor a button that picks a file.
+    if (!element.matches("select, input[type=file]")) focusOn(element);
+  }
+
+  function focusOn(element) {
+    element.focus({ preventScroll: true });
+    if (focused() === element || element.hasAttribute("tabindex")) return;
+    // A plain element made to act as a button can't have it otherwise.
+    element.tabIndex = -1;
+    element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
+    element.focus({ preventScroll: true });
+    if (focused() !== element) element.removeAttribute("tabindex");
   }
 
   async function fill() {
@@ -752,7 +820,7 @@
     turn = { act, note };
     const element = elementOf(guide?.steps[index]);
     if (element) {
-      ringTarget(element).scrollIntoView({ block: "center", behavior: "smooth" });
+      ringTarget(element).scrollIntoView({ block: "center", behavior: gentle() });
       ring(element);
     }
     minimize(false);
@@ -1299,6 +1367,7 @@
     // One left by a copy of Umete that has since been replaced.
     for (const old of document.querySelectorAll("ume-guide")) old.remove();
     ui = buildUI();
+    spoken = "";
     // Started again on the same page, it doesn't go by what came of the last time.
     automaticAsks = empties = nothings = typedAt = 0;
     finished = null;
