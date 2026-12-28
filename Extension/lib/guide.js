@@ -27,6 +27,7 @@
   const HELLO_DELAYS = [0, 700, 1500, 3000];
   const SETTLE_MS = 700;
   const CHANGE_MS = 1500;
+  const SLOW_MS = 3500;
   // Some pages never hold still: an offer that turns over, a clock.
   const LONGEST_CHANGE_MS = 4000;
   // Without a tap: a page that never settles mustn't ask forever.
@@ -56,8 +57,9 @@
   let changeTimer = null;
   let observer = null;
   let ringed = null;
-  // What the bar last told screen readers.
+  // What the bar last told screen readers, and when to say it's still reading.
   let spoken = "";
+  let slowTimer = null;
   // Driving: `turn` is what the bar is doing or waiting for about the current step.
   let driving = false;
   let goal = "";
@@ -595,22 +597,34 @@
     ui.back.hidden = driving || Boolean(message) || index === 0;
     ui.next.hidden = driving || Boolean(message) || !guide || index >= guide.steps.length - 1;
     ui.again.hidden = asking || driving;
-    speak();
+    speak(reading && !message && !note);
   }
 
-  // For screen readers: what the bar says, once each time it changes. When it needs
-  // them, they're taken to it, or they'd have to find it at the end of the page.
-  function speak() {
-    const words = [ui.say, ui.careful, ui.note].filter((part) => !part.hidden && part.textContent)
-      .map((part) => part.textContent.trim().replace(/([^.!?。！？…])$/u, "$1.")).join(" ");
-    if (words === spoken) return;
-    spoken = words;
+  // For screen readers: what the bar says, once each time it changes, and only what's new
+  // in it. When it needs them, they're taken to it, or they'd have to find it at the end
+  // of the page.
+  function speak(reading, again = false) {
+    clearTimeout(slowTimer);
+    // Not the count of steps while it does them, nor that it's doing what it just said.
+    const say = driving ? ui.say.textContent.replace(/^\d+\/\d+\s+/, "") : ui.say.textContent;
+    const waiting = ui.note.textContent === t("driveWaiting");
+    const note = waiting || ui.note.textContent === t("driveDoing") ? "" : ui.note.textContent;
+    const words = [say, ui.careful.hidden ? "" : ui.careful.textContent, note].filter(Boolean)
+      .map((part) => part.trim().replace(/([^.!?。！？…])$/u, "$1.")).join(" ");
     ui.talk.setAttribute("aria-label", words);
+    // Only when it takes long enough to sound stuck.
+    if (reading) ui.voice.textContent = spoken = "";
+    if (reading || waiting) slowTimer = setTimeout(() => { if (ui) ui.voice.textContent = reading ? words : t("driveWaiting"); }, SLOW_MS);
+    if (reading || spoken.startsWith(words)) return;
+    // It's about to say what it'll do about this step, which may be to ask.
+    if (driving && !turn && !again) return void (slowTimer = setTimeout(() => { if (ui) speak(false, true); }, 800));
+    const more = spoken && words.startsWith(spoken) ? words.slice(spoken.length).trim() : words;
+    spoken = words;
     if (driving && turn && turn.act !== "press" && !ui.bar.hidden && mayTakeFocus()) {
       ui.voice.textContent = "";
       // Never a button: Return or Space, meant for the page, would press it.
       ui.talk.focus({ preventScroll: true });
-    } else ui.voice.textContent = words;
+    } else ui.voice.textContent = more;
   }
 
   // Not from a box they're in, nor from a list or pop-up that would close without it.
@@ -1348,6 +1362,7 @@
   function remove() {
     clearTimeout(changeTimer);
     clearTimeout(driveTimer);
+    clearTimeout(slowTimer);
     driving = false;
     turn = null;
     observer?.disconnect();
